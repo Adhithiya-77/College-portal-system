@@ -1,0 +1,17 @@
+:root {
+  --green: #064b3c;
+  --green-deep: #033d31;
+  --gold: #d6a43a;
+  --gold-dark: #bf8f2a;
+  --white: #ffffff;
+  --bg: #f7f8f5;
+  --green-light: #e8f0ea;
+  --text: #25332d;
+  --muted: #747d77;
+  --border: #e3e8e2;
+  --danger: #a5382c;
+  --radius: 8px;
+  --shadow: 0 1px 3px rgba(3, 61, 49, 0.08), 0 1px 2px rgba(3, 61, 49, 0.04);
+  --serif: 'Playfair Display', Georgia, serif;
+  --sans: Inter, system-ui, -apple-system, 'Segoe UI', sans-serif;
+}
