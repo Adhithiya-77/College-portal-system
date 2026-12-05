@@ -36,8 +36,38 @@ function assertUniqueLogin(db, collection, record, id) {
   }
 }
 
+const EMPTY_DB = {
+  departments: [],
+  students: [],
+  teachers: [],
+  hods: [],
+  admins: [],
+  announcements: [],
+  clubs: [],
+  clubMembers: [],
+  events: [],
+  registrations: [],
+  notifications: [],
+  activities: [],
+}
+
 export async function fetchAll() {
-  if (!USE_MOCK) return (await api.get('/bootstrap')).data
+  if (!USE_MOCK) {
+    const token = localStorage.getItem('cc_token') || sessionStorage.getItem('cc_token')
+    if (!token) return EMPTY_DB
+    try {
+      return (await api.get('/bootstrap')).data
+    } catch (err) {
+      if (err.status === 401 || err.status === 403) {
+        localStorage.removeItem('cc_session')
+        localStorage.removeItem('cc_token')
+        sessionStorage.removeItem('cc_session')
+        sessionStorage.removeItem('cc_token')
+        return EMPTY_DB
+      }
+      throw err
+    }
+  }
   return readDb()
 }
 
@@ -172,7 +202,7 @@ export async function setUserActive(user, active) {
 
 export async function markRead(user, id) {
   if (!USE_MOCK) {
-    await api.post('/notifications/read', { id })
+    await (id ? api.put(`/notifications/${id}/read`) : api.put('/notifications/read-all'))
     return fetchAll()
   }
   return mutate((db) => {
@@ -182,12 +212,48 @@ export async function markRead(user, id) {
   })
 }
 
+export async function deleteNotification(id) {
+  if (!USE_MOCK) {
+    await api.delete(`/notifications/${id}`)
+    return fetchAll()
+  }
+  return mutate((db) => {
+    db.notifications = db.notifications.filter((x) => x.id !== id)
+  })
+}
+
+export async function joinClub(clubId, userId) {
+  if (!USE_MOCK) {
+    await api.post(`/clubs/${clubId}/join`)
+    return fetchAll()
+  }
+  return mutate((db) => {
+    db.clubMembers = db.clubMembers || []
+    if (!db.clubMembers.some((m) => m.clubId === clubId && m.userId === userId)) {
+      db.clubMembers.push({ id: uid('cm'), clubId, userId, role: 'member', joinedAt: today() })
+    }
+  })
+}
+
+export async function leaveClub(clubId, userId) {
+  if (!USE_MOCK) {
+    await api.post(`/clubs/${clubId}/leave`)
+    return fetchAll()
+  }
+  return mutate((db) => {
+    db.clubMembers = (db.clubMembers || []).filter((m) => !(m.clubId === clubId && m.userId === userId))
+  })
+}
+
 export async function requestPasswordReset(loginId) {
   if (!USE_MOCK) return void (await api.post('/auth/forgot-password', { loginId }))
   mutate((db) => notify(db, 'Password reset request', `Reset requested for Login ID ${loginId}.`, { type: 'role', role: 'admin', departmentId: '' }))
 }
 
 export async function resetDemoData() {
+  if (!USE_MOCK) {
+    throw new Error('Demo data reset is disabled when connected to the live database.')
+  }
   resetDb()
   return fetchAll()
 }

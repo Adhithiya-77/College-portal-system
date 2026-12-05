@@ -1,0 +1,259 @@
+const express = require('express')
+const { z } = require('zod')
+const { getDb } = require('../db/connection')
+const { authenticate, authorizeRoles, assertDepartmentAccess } = require('../middleware/auth')
+const { validateBody } = require('../middleware/validate')
+const { assertUniqueLoginId, assertDepartmentExists, hashInitialPassword } = require('../services/peopleService')
+const { AppError, asyncHandler } = require('../utils/errors')
+const { serializeStudent } = require('../utils/serializers')
+const { uid } = require('../utils/ids')
+const { today, nowIso } = require('../utils/dates')
+const { recordAudit } = require('../utils/audit')
+
+const router = express.Router()
+
+const studentSchema = z.object({
+  name: z.string().trim().min(1, 'Name is required.').max(120),
+  registerNo: z
+    .string()
+    .trim()
+    .regex(/^[A-Za-z0-9-]{3,20}$/, 'Use 3–20 letters, numbers or hyphens for Register Number.'),
+  departmentId: z.string().trim().optional().default(''),
+  year: z.enum(['1', '2', '3', '4'], { errorMap: () => ({ message: 'Year must be 1, 2, 3, or 4.' }) }),
+  section: z.enum(['A', 'B', 'C'], { errorMap: () => ({ message: 'Section must be A, B, or C.' }) }),
+  email: z.string().trim().email('Enter a valid email address.'),
+  phone: z.string().trim().regex(/^[0-9]{10,15}$/, 'Enter a valid 10–15 digit phone number.'),
+  password: z.string().min(6, 'Password must be at least 6 characters.').optional(),
+  active: z.boolean().optional(),
+})
+
+const SELECT_STUDENT = `
+  SELECT u.*, s.register_no, s.year, s.section
+  FROM users u
+  JOIN students s ON s.user_id = u.id
+  WHERE u.role = 'student'
+`
+
+router.use(authenticate)
+
+router.get(
+  '/',
+  asyncHandler(async (req, res) => {
+    const db = getDb()
+    if (req.user.role === 'student') {
+      const own = db.prepare(`${SELECT_STUDENT} AND u.id = ?`).get(req.user.id)
+      return res.json(own ? [serializeStudent(own)] : [])
+    }
+
+    const conditions = []
+    const params = []
+
+    if (req.user.role !== 'admin') {
+      if (!req.user.departmentId) return res.json(req.query.page ? { items: [], total: 0, page: 1, pageSize: 8 } : [])
+      conditions.push('u.department_id = ?')
+      params.push(req.user.departmentId)
+    } else if (req.query.departmentId) {
+      conditions.push('u.department_id = ?')
+      params.push(String(req.query.departmentId))
+    }
+
+    if (req.query.year) {
+      conditions.push('s.year = ?')
+      params.push(String(req.query.year))
+    }
+    if (req.query.section) {
+      conditions.push('s.section = ?')
+      params.push(String(req.query.section))
+    }
+    if (req.query.search) {
+      const term = `%${String(req.query.search).trim()}%`
+      conditions.push('(u.name LIKE ? OR s.register_no LIKE ? OR u.email LIKE ? OR u.phone LIKE ?)')
+      params.push(term, term, term, term)
+    }
+
+    const whereClause = conditions.length ? ` AND ${conditions.join(' AND ')}` : ''
+    const rows = db
+      .prepare(`${SELECT_STUDENT}${whereClause} ORDER BY u.created_at DESC, u.name ASC`)
+      .all(...params)
+      .map(serializeStudent)
+
+    if (req.query.page) {
+      const pageSize = Math.min(Math.max(Number(req.query.limit) || 8, 1), 100)
+      const page = Math.max(Number(req.query.page) || 1, 1)
+      const start = (page - 1) * pageSize
+      return res.json({
+        items: rows.slice(start, start + pageSize),
+        total: rows.length,
+        page,
+        pageSize,
+        totalPages: Math.max(1, Math.ceil(rows.length / pageSize)),
+      })
+    }
+
+    res.json(rows)
+  }),
+)
+
+router.get(
+  '/:id',
+  asyncHandler(async (req, res) => {
+    const db = getDb()
+    const row = db.prepare(`${SELECT_STUDENT} AND u.id = ?`).get(req.params.id)
+    if (!row) throw new AppError(404, 'Student not found.')
+
+    if (req.user.role === 'student') {
+      if (row.id !== req.user.id) throw new AppError(403, 'Access denied.')
+    } else {
+      assertDepartmentAccess(req.user, row.department_id)
+    }
+
+    res.json(serializeStudent(row))
+  }),
+)
+
+router.post(
+  '/',
+  authorizeRoles('admin', 'hod', 'teacher'),
+  validateBody(studentSchema),
+  asyncHandler(async (req, res) => {
+    const data = req.body
+    const db = getDb()
+
+    const departmentId = req.user.role === 'admin' ? data.departmentId : req.user.departmentId
+    if (!departmentId) {
+      throw new AppError(400, 'Department is required.')
+    }
+    if (req.user.role !== 'admin' && data.departmentId && data.departmentId !== req.user.departmentId) {
+      throw new AppError(403, 'You can only add students to your own department.')
+    }
+
+    assertDepartmentExists(db, departmentId)
+    assertUniqueLoginId(db, data.registerNo)
+
+    const passwordHash = await hashInitialPassword(data.password)
+    const id = uid('s')
+    const createdDate = today()
+    const now = nowIso()
+
+    const tx = db.transaction(() => {
+      db.prepare(`
+        INSERT INTO users (id, login_id, password_hash, role, name, email, phone, department_id, designation, active, must_change_password, created_at, updated_at)
+        VALUES (?, ?, ?, 'student', ?, ?, ?, ?, NULL, ?, 1, ?, ?)
+      `).run(id, data.registerNo, passwordHash, data.name, data.email, data.phone, departmentId, data.active === false ? 0 : 1, createdDate, now)
+
+      db.prepare('INSERT INTO students (user_id, register_no, year, section) VALUES (?, ?, ?, ?)').run(
+        id,
+        data.registerNo,
+        data.year,
+        data.section,
+      )
+
+      recordAudit(db, {
+        actor: req.user,
+        action: 'CREATE',
+        entityType: 'student',
+        entityId: id,
+        departmentId,
+        summary: `${req.user.name} added "${data.name}"`,
+        ipAddress: req.ip,
+      })
+    })
+    tx()
+
+    const created = db.prepare(`${SELECT_STUDENT} AND u.id = ?`).get(id)
+    res.status(201).json(serializeStudent(created))
+  }),
+)
+
+router.put(
+  '/:id',
+  authorizeRoles('admin', 'hod', 'teacher'),
+  validateBody(studentSchema),
+  asyncHandler(async (req, res) => {
+    const data = req.body
+    const db = getDb()
+
+    const existing = db.prepare(`${SELECT_STUDENT} AND u.id = ?`).get(req.params.id)
+    if (!existing) throw new AppError(404, 'Student not found.')
+
+    assertDepartmentAccess(req.user, existing.department_id)
+
+    const departmentId = req.user.role === 'admin' ? data.departmentId : req.user.departmentId
+    if (!departmentId) throw new AppError(400, 'Department is required.')
+    if (req.user.role !== 'admin' && data.departmentId && data.departmentId !== req.user.departmentId) {
+      throw new AppError(403, 'You cannot transfer a student to another department.')
+    }
+
+    assertDepartmentExists(db, departmentId)
+    assertUniqueLoginId(db, data.registerNo, req.params.id)
+
+    const now = nowIso()
+    const tx = db.transaction(() => {
+      db.prepare(`
+        UPDATE users
+        SET login_id = ?, name = ?, email = ?, phone = ?, department_id = ?, active = ?, updated_at = ?
+        WHERE id = ?
+      `).run(
+        data.registerNo,
+        data.name,
+        data.email,
+        data.phone,
+        departmentId,
+        data.active === undefined ? existing.active : data.active ? 1 : 0,
+        now,
+        req.params.id,
+      )
+
+      db.prepare('UPDATE students SET register_no = ?, year = ?, section = ? WHERE user_id = ?').run(
+        data.registerNo,
+        data.year,
+        data.section,
+        req.params.id,
+      )
+
+      recordAudit(db, {
+        actor: req.user,
+        action: 'UPDATE',
+        entityType: 'student',
+        entityId: req.params.id,
+        departmentId,
+        summary: `${req.user.name} updated "${data.name}"`,
+        ipAddress: req.ip,
+      })
+    })
+    tx()
+
+    const updated = db.prepare(`${SELECT_STUDENT} AND u.id = ?`).get(req.params.id)
+    res.json(serializeStudent(updated))
+  }),
+)
+
+router.delete(
+  '/:id',
+  authorizeRoles('admin', 'hod', 'teacher'),
+  asyncHandler(async (req, res) => {
+    const db = getDb()
+    const existing = db.prepare(`${SELECT_STUDENT} AND u.id = ?`).get(req.params.id)
+    if (!existing) throw new AppError(404, 'Student not found.')
+
+    assertDepartmentAccess(req.user, existing.department_id)
+
+    const tx = db.transaction(() => {
+      db.prepare('DELETE FROM users WHERE id = ?').run(req.params.id)
+      recordAudit(db, {
+        actor: req.user,
+        action: 'DELETE',
+        entityType: 'student',
+        entityId: req.params.id,
+        departmentId: existing.department_id,
+        summary: `${req.user.name} deleted "${existing.name}"`,
+        ipAddress: req.ip,
+      })
+    })
+    tx()
+
+    res.json({ message: 'Student deleted.' })
+  }),
+)
+
+module.exports = router

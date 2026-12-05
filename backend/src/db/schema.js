@@ -1,0 +1,230 @@
+const SCHEMA_SQL = `
+CREATE TABLE IF NOT EXISTS departments (
+  id TEXT PRIMARY KEY,
+  code TEXT NOT NULL UNIQUE COLLATE NOCASE,
+  name TEXT NOT NULL,
+  description TEXT NOT NULL DEFAULT '',
+  hod_id TEXT UNIQUE,
+  status TEXT NOT NULL DEFAULT 'active' CHECK (status IN ('active', 'inactive')),
+  created_at TEXT NOT NULL,
+  updated_at TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS users (
+  id TEXT PRIMARY KEY,
+  login_id TEXT NOT NULL UNIQUE COLLATE NOCASE,
+  password_hash TEXT NOT NULL,
+  role TEXT NOT NULL CHECK (role IN ('student', 'teacher', 'hod', 'admin')),
+  name TEXT NOT NULL,
+  email TEXT NOT NULL,
+  phone TEXT NOT NULL,
+  department_id TEXT REFERENCES departments(id) ON DELETE RESTRICT,
+  designation TEXT,
+  active INTEGER NOT NULL DEFAULT 1 CHECK (active IN (0, 1)),
+  must_change_password INTEGER NOT NULL DEFAULT 0 CHECK (must_change_password IN (0, 1)),
+  created_at TEXT NOT NULL,
+  updated_at TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS students (
+  user_id TEXT PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+  register_no TEXT NOT NULL UNIQUE COLLATE NOCASE,
+  year TEXT NOT NULL CHECK (year IN ('1', '2', '3', '4')),
+  section TEXT NOT NULL CHECK (section IN ('A', 'B', 'C'))
+);
+
+CREATE TABLE IF NOT EXISTS teachers (
+  user_id TEXT PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+  employee_id TEXT NOT NULL UNIQUE COLLATE NOCASE,
+  designation TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS announcements (
+  id TEXT PRIMARY KEY,
+  title TEXT NOT NULL,
+  description TEXT NOT NULL,
+  author_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  author_name TEXT NOT NULL,
+  creator_role TEXT DEFAULT '',
+  department_id TEXT REFERENCES departments(id) ON DELETE RESTRICT,
+  target_type TEXT NOT NULL CHECK (target_type IN ('college', 'department', 'year', 'section', 'role')),
+  target_department_id TEXT REFERENCES departments(id) ON DELETE RESTRICT,
+  target_year TEXT CHECK (target_year IS NULL OR target_year IN ('1', '2', '3', '4')),
+  target_section TEXT CHECK (target_section IS NULL OR target_section IN ('A', 'B', 'C')),
+  target_role TEXT CHECK (target_role IS NULL OR target_role IN ('student', 'teacher', 'hod')),
+  important INTEGER NOT NULL DEFAULT 0 CHECK (important IN (0, 1)),
+  date TEXT NOT NULL,
+  expiry_date TEXT DEFAULT '',
+  status TEXT NOT NULL DEFAULT 'active' CHECK (status IN ('active', 'archived')),
+  created_at TEXT NOT NULL,
+  updated_at TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS clubs (
+  id TEXT PRIMARY KEY,
+  name TEXT NOT NULL,
+  department_id TEXT REFERENCES departments(id) ON DELETE RESTRICT,
+  category TEXT NOT NULL DEFAULT '',
+  coordinator TEXT NOT NULL,
+  description TEXT NOT NULL,
+  activity_title TEXT NOT NULL,
+  activity_date TEXT NOT NULL,
+  status TEXT NOT NULL DEFAULT 'active' CHECK (status IN ('active', 'inactive')),
+  created_at TEXT NOT NULL,
+  updated_at TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS club_members (
+  id TEXT PRIMARY KEY,
+  club_id TEXT NOT NULL REFERENCES clubs(id) ON DELETE CASCADE,
+  user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  role TEXT NOT NULL DEFAULT 'member',
+  joined_at TEXT NOT NULL,
+  UNIQUE (club_id, user_id)
+);
+
+CREATE TABLE IF NOT EXISTS events (
+  id TEXT PRIMARY KEY,
+  name TEXT NOT NULL,
+  image TEXT NOT NULL,
+  category TEXT NOT NULL DEFAULT '',
+  date TEXT NOT NULL,
+  time TEXT NOT NULL,
+  end_time TEXT NOT NULL DEFAULT '',
+  registration_deadline TEXT NOT NULL DEFAULT '',
+  venue TEXT NOT NULL,
+  organizer TEXT NOT NULL,
+  department_id TEXT REFERENCES departments(id) ON DELETE RESTRICT,
+  club_id TEXT REFERENCES clubs(id) ON DELETE SET NULL,
+  capacity INTEGER NOT NULL CHECK (capacity > 0),
+  description TEXT NOT NULL,
+  status TEXT NOT NULL DEFAULT 'scheduled' CHECK (status IN ('scheduled', 'cancelled')),
+  created_at TEXT NOT NULL,
+  updated_at TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS event_registrations (
+  id TEXT PRIMARY KEY,
+  event_id TEXT NOT NULL REFERENCES events(id) ON DELETE CASCADE,
+  student_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  date TEXT NOT NULL,
+  created_at TEXT NOT NULL,
+  UNIQUE (event_id, student_id)
+);
+
+CREATE TABLE IF NOT EXISTS notifications (
+  id TEXT PRIMARY KEY,
+  title TEXT NOT NULL,
+  message TEXT NOT NULL,
+  notification_type TEXT NOT NULL DEFAULT 'general',
+  related_entity_type TEXT DEFAULT '',
+  related_entity_id TEXT DEFAULT '',
+  target_type TEXT NOT NULL CHECK (target_type IN ('college', 'department', 'year', 'section', 'role', 'user')),
+  target_department_id TEXT REFERENCES departments(id) ON DELETE CASCADE,
+  target_year TEXT,
+  target_section TEXT,
+  target_role TEXT,
+  target_user_id TEXT REFERENCES users(id) ON DELETE CASCADE,
+  announcement_id TEXT REFERENCES announcements(id) ON DELETE CASCADE,
+  date TEXT NOT NULL,
+  created_at TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS notification_reads (
+  notification_id TEXT NOT NULL REFERENCES notifications(id) ON DELETE CASCADE,
+  user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  read_at TEXT NOT NULL,
+  PRIMARY KEY (notification_id, user_id)
+);
+
+CREATE TABLE IF NOT EXISTS notification_deletions (
+  notification_id TEXT NOT NULL REFERENCES notifications(id) ON DELETE CASCADE,
+  user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  deleted_at TEXT NOT NULL,
+  PRIMARY KEY (notification_id, user_id)
+);
+
+CREATE TABLE IF NOT EXISTS audit_logs (
+  id TEXT PRIMARY KEY,
+  actor_id TEXT REFERENCES users(id) ON DELETE SET NULL,
+  actor_name TEXT NOT NULL,
+  actor_role TEXT,
+  department_id TEXT,
+  action TEXT NOT NULL,
+  entity_type TEXT NOT NULL,
+  entity_id TEXT,
+  summary TEXT NOT NULL,
+  details TEXT,
+  ip_address TEXT,
+  date TEXT NOT NULL,
+  created_at TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS revoked_tokens (
+  jti TEXT PRIMARY KEY,
+  user_id TEXT REFERENCES users(id) ON DELETE CASCADE,
+  expires_at INTEGER NOT NULL,
+  revoked_at TEXT NOT NULL
+);
+
+CREATE INDEX IF NOT EXISTS idx_users_role ON users(role);
+CREATE INDEX IF NOT EXISTS idx_users_department ON users(department_id);
+CREATE INDEX IF NOT EXISTS idx_users_active ON users(active);
+CREATE INDEX IF NOT EXISTS idx_students_dept_year_sec ON students(year, section);
+CREATE INDEX IF NOT EXISTS idx_announcements_dept ON announcements(department_id);
+CREATE INDEX IF NOT EXISTS idx_announcements_author ON announcements(author_id);
+CREATE INDEX IF NOT EXISTS idx_announcements_date ON announcements(date DESC);
+CREATE INDEX IF NOT EXISTS idx_clubs_dept ON clubs(department_id);
+CREATE INDEX IF NOT EXISTS idx_club_members_club ON club_members(club_id);
+CREATE INDEX IF NOT EXISTS idx_club_members_user ON club_members(user_id);
+CREATE INDEX IF NOT EXISTS idx_events_dept_date ON events(department_id, date);
+CREATE INDEX IF NOT EXISTS idx_registrations_event ON event_registrations(event_id);
+CREATE INDEX IF NOT EXISTS idx_registrations_student ON event_registrations(student_id);
+CREATE INDEX IF NOT EXISTS idx_notifications_date ON notifications(date DESC);
+CREATE INDEX IF NOT EXISTS idx_notifications_announcement ON notifications(announcement_id);
+CREATE INDEX IF NOT EXISTS idx_notification_reads_user ON notification_reads(user_id);
+CREATE INDEX IF NOT EXISTS idx_notification_deletions_user ON notification_deletions(user_id);
+CREATE INDEX IF NOT EXISTS idx_audit_logs_dept_date ON audit_logs(department_id, created_at DESC);
+CREATE INDEX IF NOT EXISTS idx_audit_logs_actor ON audit_logs(actor_id);
+CREATE INDEX IF NOT EXISTS idx_revoked_tokens_expires ON revoked_tokens(expires_at);
+`
+
+const COLUMN_MIGRATIONS = [
+  ['departments', 'description', "TEXT NOT NULL DEFAULT ''"],
+  ['departments', 'status', "TEXT NOT NULL DEFAULT 'active'"],
+  ['users', 'must_change_password', 'INTEGER NOT NULL DEFAULT 0'],
+  ['announcements', 'creator_role', "TEXT DEFAULT ''"],
+  ['announcements', 'expiry_date', "TEXT DEFAULT ''"],
+  ['announcements', 'status', "TEXT NOT NULL DEFAULT 'active'"],
+  ['clubs', 'category', "TEXT NOT NULL DEFAULT ''"],
+  ['clubs', 'status', "TEXT NOT NULL DEFAULT 'active'"],
+  ['events', 'category', "TEXT NOT NULL DEFAULT ''"],
+  ['events', 'club_id', 'TEXT REFERENCES clubs(id) ON DELETE SET NULL'],
+  ['events', 'end_time', "TEXT NOT NULL DEFAULT ''"],
+  ['events', 'registration_deadline', "TEXT NOT NULL DEFAULT ''"],
+  ['notifications', 'notification_type', "TEXT NOT NULL DEFAULT 'general'"],
+  ['notifications', 'related_entity_type', "TEXT DEFAULT ''"],
+  ['notifications', 'related_entity_id', "TEXT DEFAULT ''"],
+]
+
+function ensureColumns(db) {
+  const existingCache = new Map()
+  for (const [table, column, definition] of COLUMN_MIGRATIONS) {
+    if (!existingCache.has(table)) {
+      const cols = new Set(db.prepare(`PRAGMA table_info(${table})`).all().map((c) => c.name))
+      existingCache.set(table, cols)
+    }
+    const cols = existingCache.get(table)
+    if (!cols.has(column)) {
+      db.exec(`ALTER TABLE ${table} ADD COLUMN ${column} ${definition}`)
+      cols.add(column)
+    }
+  }
+}
+
+function applySchema(db) {
+  db.exec(SCHEMA_SQL)
+  ensureColumns(db)
+}
+
+module.exports = { applySchema, SCHEMA_SQL }

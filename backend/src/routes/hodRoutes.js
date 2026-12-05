@@ -1,0 +1,177 @@
+const express = require('express')
+const { z } = require('zod')
+const { getDb } = require('../db/connection')
+const { authenticate, authorizeRoles } = require('../middleware/auth')
+const { validateBody } = require('../middleware/validate')
+const { assertUniqueLoginId, assignHodToDepartment, hashInitialPassword } = require('../services/peopleService')
+const { AppError, asyncHandler } = require('../utils/errors')
+const { serializeHod } = require('../utils/serializers')
+const { uid } = require('../utils/ids')
+const { today, nowIso } = require('../utils/dates')
+const { recordAudit } = require('../utils/audit')
+
+const router = express.Router()
+
+const hodSchema = z.object({
+  name: z.string().trim().min(1, 'Name is required.').max(120),
+  employeeId: z
+    .string()
+    .trim()
+    .regex(/^[A-Za-z0-9-]{3,20}$/, 'Use 3–20 letters, numbers or hyphens for Employee ID.'),
+  departmentId: z.string().trim().optional().default(''),
+  designation: z.string().trim().min(1, 'Designation is required.').max(100),
+  email: z.string().trim().email('Enter a valid email address.'),
+  phone: z.string().trim().regex(/^[0-9]{10,15}$/, 'Enter a valid 10–15 digit phone number.'),
+  password: z.string().min(6, 'Password must be at least 6 characters.').optional(),
+  active: z.boolean().optional(),
+})
+
+router.use(authenticate)
+
+router.get(
+  '/',
+  authorizeRoles('admin', 'hod'),
+  asyncHandler(async (req, res) => {
+    const db = getDb()
+    if (req.user.role === 'hod') {
+      const own = db.prepare("SELECT * FROM users WHERE role = 'hod' AND id = ?").get(req.user.id)
+      return res.json(own ? [serializeHod(own)] : [])
+    }
+    const rows = db.prepare("SELECT * FROM users WHERE role = 'hod' ORDER BY created_at DESC, name ASC").all()
+    res.json(rows.map(serializeHod))
+  }),
+)
+
+router.get(
+  '/:id',
+  authorizeRoles('admin', 'hod'),
+  asyncHandler(async (req, res) => {
+    if (req.user.role === 'hod' && req.params.id !== req.user.id) {
+      throw new AppError(403, 'Access denied.')
+    }
+    const db = getDb()
+    const row = db.prepare("SELECT * FROM users WHERE role = 'hod' AND id = ?").get(req.params.id)
+    if (!row) throw new AppError(404, 'HOD not found.')
+    res.json(serializeHod(row))
+  }),
+)
+
+router.post(
+  '/',
+  authorizeRoles('admin'),
+  validateBody(hodSchema),
+  asyncHandler(async (req, res) => {
+    const data = req.body
+    const db = getDb()
+
+    assertUniqueLoginId(db, data.employeeId)
+    const passwordHash = await hashInitialPassword(data.password)
+    const id = uid('h')
+    const createdDate = today()
+    const now = nowIso()
+
+    const tx = db.transaction(() => {
+      db.prepare(`
+        INSERT INTO users (id, login_id, password_hash, role, name, email, phone, department_id, designation, active, must_change_password, created_at, updated_at)
+        VALUES (?, ?, ?, 'hod', ?, ?, ?, NULL, ?, ?, 1, ?, ?)
+      `).run(id, data.employeeId, passwordHash, data.name, data.email, data.phone, data.designation, data.active === false ? 0 : 1, createdDate, now)
+
+      if (data.departmentId) {
+        assignHodToDepartment(db, id, data.departmentId)
+      }
+
+      recordAudit(db, {
+        actor: req.user,
+        action: 'CREATE',
+        entityType: 'hod',
+        entityId: id,
+        departmentId: data.departmentId || null,
+        summary: `${req.user.name} added "${data.name}"`,
+        ipAddress: req.ip,
+      })
+    })
+    tx()
+
+    const created = db.prepare('SELECT * FROM users WHERE id = ?').get(id)
+    res.status(201).json(serializeHod(created))
+  }),
+)
+
+router.put(
+  '/:id',
+  authorizeRoles('admin'),
+  validateBody(hodSchema),
+  asyncHandler(async (req, res) => {
+    const data = req.body
+    const db = getDb()
+
+    const existing = db.prepare("SELECT * FROM users WHERE role = 'hod' AND id = ?").get(req.params.id)
+    if (!existing) throw new AppError(404, 'HOD not found.')
+
+    assertUniqueLoginId(db, data.employeeId, req.params.id)
+    const now = nowIso()
+
+    const tx = db.transaction(() => {
+      db.prepare(`
+        UPDATE users
+        SET login_id = ?, name = ?, email = ?, phone = ?, designation = ?, active = ?, updated_at = ?
+        WHERE id = ?
+      `).run(
+        data.employeeId,
+        data.name,
+        data.email,
+        data.phone,
+        data.designation,
+        data.active === undefined ? existing.active : data.active ? 1 : 0,
+        now,
+        req.params.id,
+      )
+
+      assignHodToDepartment(db, req.params.id, data.departmentId)
+
+      recordAudit(db, {
+        actor: req.user,
+        action: 'UPDATE',
+        entityType: 'hod',
+        entityId: req.params.id,
+        departmentId: data.departmentId || null,
+        summary: `${req.user.name} updated "${data.name}"`,
+        ipAddress: req.ip,
+      })
+    })
+    tx()
+
+    const updated = db.prepare('SELECT * FROM users WHERE id = ?').get(req.params.id)
+    res.json(serializeHod(updated))
+  }),
+)
+
+router.delete(
+  '/:id',
+  authorizeRoles('admin'),
+  asyncHandler(async (req, res) => {
+    const db = getDb()
+    const existing = db.prepare("SELECT * FROM users WHERE role = 'hod' AND id = ?").get(req.params.id)
+    if (!existing) throw new AppError(404, 'HOD not found.')
+
+    const now = nowIso()
+    const tx = db.transaction(() => {
+      db.prepare('UPDATE departments SET hod_id = NULL, updated_at = ? WHERE hod_id = ?').run(now, req.params.id)
+      db.prepare('DELETE FROM users WHERE id = ?').run(req.params.id)
+      recordAudit(db, {
+        actor: req.user,
+        action: 'DELETE',
+        entityType: 'hod',
+        entityId: req.params.id,
+        departmentId: existing.department_id,
+        summary: `${req.user.name} deleted "${existing.name}"`,
+        ipAddress: req.ip,
+      })
+    })
+    tx()
+
+    res.json({ message: 'HOD deleted.' })
+  }),
+)
+
+module.exports = router

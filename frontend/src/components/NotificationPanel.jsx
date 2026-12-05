@@ -1,4 +1,4 @@
-import { Bell, CheckCheck } from 'lucide-react'
+import { Bell, CheckCheck, Trash2 } from 'lucide-react'
 import { useData } from '../context/DataContext'
 import { useAuth } from '../context/AuthContext'
 import { formatDate, myNotifications } from '../services/access'
@@ -32,6 +32,7 @@ export default function NotificationPanel({ limit }) {
                 <small>{formatDate(n.date)}</small>
               </div>
               {isUnread && <button className="link-btn" onClick={() => run((s) => s.markRead(user, n.id))}>Mark read</button>}
+              {!limit && <button className="icon-btn" aria-label="Delete notification" title="Dismiss" onClick={() => run((s) => s.deleteNotification(n.id), 'Notification removed')}><Trash2 size={15} /></button>}
             </li>
           )
         })}
