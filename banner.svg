@@ -1,0 +1,78 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="900" height="280" viewBox="0 0 900 280" role="img" aria-label="CampusConnect banner">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#1b1464">
+        <animate attributeName="stop-color" values="#1b1464;#0f3a8a;#5b21b6;#1b1464" dur="10s" repeatCount="indefinite"/>
+      </stop>
+      <stop offset="1" stop-color="#0ea5e9">
+        <animate attributeName="stop-color" values="#0ea5e9;#7c3aed;#06b6d4;#0ea5e9" dur="10s" repeatCount="indefinite"/>
+      </stop>
+    </linearGradient>
+    <linearGradient id="title" x1="0" x2="1">
+      <stop offset="0" stop-color="#ffffff"/>
+      <stop offset="1" stop-color="#bae6fd"/>
+    </linearGradient>
+  </defs>
+
+  <rect width="900" height="280" rx="18" fill="url(#bg)"/>
+
+  <!-- floating bubbles -->
+  <g fill="#ffffff" opacity="0.12">
+    <circle cx="90" cy="220" r="46">
+      <animate attributeName="cy" values="220;190;220" dur="6s" repeatCount="indefinite"/>
+    </circle>
+    <circle cx="260" cy="60" r="26">
+      <animate attributeName="cy" values="60;90;60" dur="5s" repeatCount="indefinite"/>
+    </circle>
+    <circle cx="700" cy="70" r="54">
+      <animate attributeName="cy" values="70;100;70" dur="7s" repeatCount="indefinite"/>
+    </circle>
+    <circle cx="820" cy="215" r="34">
+      <animate attributeName="cy" values="215;185;215" dur="5.5s" repeatCount="indefinite"/>
+    </circle>
+    <circle cx="520" cy="238" r="20">
+      <animate attributeName="cy" values="238;208;238" dur="4.5s" repeatCount="indefinite"/>
+    </circle>
+  </g>
+
+  <!-- graduation cap -->
+  <g transform="translate(450 62)">
+    <g>
+      <animateTransform attributeName="transform" type="translate" values="0 0;0 -6;0 0" dur="3s" repeatCount="indefinite"/>
+      <polygon points="0,-22 46,0 0,22 -46,0" fill="#ffffff"/>
+      <path d="M-26 10 V30 Q0 44 26 30 V10 L0 22 Z" fill="#e0f2fe"/>
+      <line x1="40" y1="3" x2="40" y2="32" stroke="#fde047" stroke-width="3"/>
+      <circle cx="40" cy="35" r="4" fill="#fde047"/>
+    </g>
+  </g>
+
+  <!-- title -->
+  <text x="450" y="162" text-anchor="middle" font-family="Segoe UI, Helvetica, Arial, sans-serif" font-size="58" font-weight="800" fill="url(#title)" letter-spacing="1">
+    CampusConnect
+    <animate attributeName="opacity" values="0;1" dur="1.2s" fill="freeze"/>
+  </text>
+
+  <!-- subtitle -->
+  <text x="450" y="202" text-anchor="middle" font-family="Segoe UI, Helvetica, Arial, sans-serif" font-size="21" fill="#e0f2fe">
+    College Management &amp; Communication Portal
+    <animate attributeName="opacity" values="0;0;1" keyTimes="0;0.4;1" dur="2s" fill="freeze"/>
+  </text>
+
+  <!-- role chips -->
+  <g font-family="Segoe UI, Helvetica, Arial, sans-serif" font-size="14" font-weight="600" text-anchor="middle">
+    <rect x="228" y="224" width="100" height="30" rx="15" fill="#ffffff" opacity="0.2"/>
+    <text x="278" y="244" fill="#ffffff">Student</text>
+    <rect x="344" y="224" width="100" height="30" rx="15" fill="#ffffff" opacity="0.2"/>
+    <text x="394" y="244" fill="#ffffff">Teacher</text>
+    <rect x="460" y="224" width="100" height="30" rx="15" fill="#ffffff" opacity="0.2"/>
+    <text x="510" y="244" fill="#ffffff">HOD</text>
+    <rect x="576" y="224" width="100" height="30" rx="15" fill="#ffffff" opacity="0.2"/>
+    <text x="626" y="244" fill="#ffffff">Admin</text>
+    <animate attributeName="opacity" values="0;0;1" keyTimes="0;0.6;1" dur="2.5s" fill="freeze"/>
+  </g>
+
+  <!-- shimmer line -->
+  <rect x="0" y="0" width="120" height="280" fill="#ffffff" opacity="0.08" transform="skewX(-20)">
+    <animate attributeName="x" values="-200;1100" dur="6s" repeatCount="indefinite"/>
+  </rect>
+</svg>

@@ -1,141 +1,337 @@
 <div align="center">
 
-<img src="https://capsule-render.vercel.app/api?type=waving&color=gradient&customColorList=6,11,20&height=200&section=header&text=CampusConnect&fontSize=60&fontColor=ffffff&animation=fadeIn&fontAlignY=38&desc=College%20Management%20%26%20Communication%20Portal&descAlignY=58&descSize=20" alt="CampusConnect banner" />
+<img src="assets/banner.svg" alt="CampusConnect banner" width="100%"/>
 
-<a href="https://git.io/typing-svg">
-  <img src="https://readme-typing-svg.demolab.com?font=Fira+Code&weight=600&size=20&pause=1000&color=6C63FF&center=true&vCenter=true&width=640&lines=🎓+One+portal+for+the+whole+campus;📢+Announcements,+Clubs+%26+Events;🔐+Secure+role-based+access;⚡+React+%2B+Node.js+%2B+SQLite" alt="Typing animation" />
-</a>
+<img src="assets/typing.svg" alt="CampusConnect taglines" width="700"/>
 
 <br/>
 
-![React](https://img.shields.io/badge/React-20232A?style=for-the-badge&logo=react&logoColor=61DAFB)
-![Vite](https://img.shields.io/badge/Vite-646CFF?style=for-the-badge&logo=vite&logoColor=white)
-![Node.js](https://img.shields.io/badge/Node.js-339933?style=for-the-badge&logo=nodedotjs&logoColor=white)
-![Express](https://img.shields.io/badge/Express-000000?style=for-the-badge&logo=express&logoColor=white)
-![SQLite](https://img.shields.io/badge/SQLite-003B57?style=for-the-badge&logo=sqlite&logoColor=white)
-![JWT](https://img.shields.io/badge/JWT-000000?style=for-the-badge&logo=jsonwebtokens&logoColor=white)
+![React](https://img.shields.io/badge/Frontend-React%20%2B%20Vite-61DAFB?style=for-the-badge)
+![Node](https://img.shields.io/badge/Backend-Node.js%20%2B%20Express-339933?style=for-the-badge)
+![SQLite](https://img.shields.io/badge/Database-SQLite-003B57?style=for-the-badge)
+![JWT](https://img.shields.io/badge/Auth-JWT%20%2B%20bcrypt-F59E0B?style=for-the-badge)
+![Status](https://img.shields.io/badge/Status-Active%20Development-22C55E?style=for-the-badge)
+
+**[📖 About](#-about) · [👥 Roles](#-roles--permissions) · [✨ Features](#-features) · [🧰 Tech Stack](#-tech-stack) · [🚀 Setup](#-getting-started) · [🧪 Tests](#-testing) · [🔮 Roadmap](#-roadmap)**
 
 </div>
 
----
+<img src="assets/divider.svg" width="100%" alt=""/>
 
 ## 📖 About
 
-**CampusConnect** is a full-stack web portal that brings students, teachers, HODs and administrators together in one place. It replaces scattered notices and manual paperwork with a single, secure platform for announcements, clubs, events and user management, with each role getting its own dashboard and permissions.
+**CampusConnect** is a full-stack college management and communication portal that connects **students, teachers, HODs and administrators** on one secure platform.
 
----
+It replaces scattered notice boards, group chats and manual paperwork with role-based dashboards for announcements, clubs, events, notifications and user management, with permissions enforced on the backend, down to the department level.
 
-## 👥 Roles
+> 🎯 **Goal:** reduce administrative effort, improve communication and make college information easy to reach for everyone.
 
-| Role | What they can do |
-|---|---|
-| 🎒 **Student** | View announcements, join clubs, register for events, get notifications, manage profile |
-| 👩‍🏫 **Teacher** | Manage department students, publish announcements |
-| 🧑‍💼 **HOD** | Manage department students, teachers, announcements, clubs and events |
-| 🛡️ **Admin** | Full control: departments, all users, announcements, clubs, events, audit logs |
+<img src="assets/divider.svg" width="100%" alt=""/>
 
----
+## 🎬 How It Works
+
+```mermaid
+flowchart LR
+    A[🔑 Login] --> B{Role detected}
+    B -->|🎒| S[Student Dashboard]
+    B -->|👩‍🏫| T[Teacher Dashboard]
+    B -->|🧑‍💼| H[HOD Dashboard]
+    B -->|🛡️| D[Admin Dashboard]
+    S & T & H & D --> E[📢 Announcements]
+    S & T & H & D --> F[🎭 Clubs]
+    S & T & H & D --> G[🎉 Events]
+    S & T & H & D --> N[🔔 Notifications]
+```
+
+<img src="assets/divider.svg" width="100%" alt=""/>
+
+## 👥 Roles & Permissions
+
+| Feature | 🎒 Student | 👩‍🏫 Teacher | 🧑‍💼 HOD | 🛡️ Admin |
+|---|:---:|:---:|:---:|:---:|
+| View own profile | ✅ | ✅ | ✅ | ✅ |
+| Manage students | ❌ | 🏢 Own dept | 🏢 Own dept | 🌐 All |
+| Manage teachers | ❌ | ❌ | 🏢 Own dept | 🌐 All |
+| Manage HODs | ❌ | ❌ | ❌ | 🌐 All |
+| Manage departments | ❌ | ❌ | ❌ | 🌐 All |
+| View announcements | 👀 Relevant | 👀 Relevant | 🏢 Department | 🌐 All |
+| Manage announcements | ❌ | ☑️ Authorized | 🏢 Department | 🌐 All |
+| Join clubs | ✅ | ☑️ Authorized | 🏢 Department | 🌐 All |
+| Register for events | ✅ | ☑️ Authorized | 🏢 Department | 🌐 All |
+| View notifications | 👤 Own | 👤 Own | 👤 Own | 👤 Own |
+
+> 🔒 Every sensitive permission is verified by the backend, not just hidden in the UI.
+
+<img src="assets/divider.svg" width="100%" alt=""/>
 
 ## ✨ Features
 
-- 🔐 **Authentication:** single login for all roles, JWT sessions, bcrypt hashing, logout token revocation, forced password change on first login
-- 🎒 **Student management:** create, search, filter, activate via secure single-use tokens
-- 👩‍🏫 **Teacher & HOD management:** create accounts with temporary passwords, assign to departments
-- 🏛️ **Department & admin tools:** department management, activation/deactivation, dashboard stats, audit logs
-- 📢 **Announcements:** college-wide or department-specific, year/section targeting, priority and expiry
-- 🎭 **Clubs:** create clubs, join/leave, member lists, duplicate-membership prevention
-- 🎉 **Events:** registration with deadlines, capacity limits, cancellation, upcoming/completed views
-- 🔔 **Notifications:** per-user alerts, unread count, mark as read (single/all), delete
-- 🛡️ **Security:** role + department-level access control, Zod validation, Helmet, CORS, rate limiting, parameterized SQL
+<details open>
+<summary><b>🔐 Authentication & Security</b></summary>
+<br/>
 
----
+- 🚪 One login page for all four roles, with automatic role detection
+- 🔑 JWT sessions with session validation and protected routes
+- 🧂 bcrypt password hashing and password complexity rules
+- 🚫 Logout token revocation and HTTP-only cookie support
+- 🆕 Forced password change for first-time Teacher and HOD accounts
+- 📝 Audit logging of administrative activity
+- 🛡️ Zod validation, Helmet headers, CORS limits, rate limiting, parameterized SQL, centralized error handling
+
+</details>
+
+<details open>
+<summary><b>🎒 Student Management</b></summary>
+<br/>
+
+- ➕ Create, update, deactivate and manage student accounts
+- 🔎 Search and filter student records
+- 🏢 Department-based access restrictions
+- 📧 Account activation through single-use, expiring tokens
+- 🔐 Students set their own initial password
+- 👤 Personal profile and password management
+
+</details>
+
+<details open>
+<summary><b>👩‍🏫 Teacher & 🧑‍💼 HOD Management</b></summary>
+<br/>
+
+- ➕ HODs and Admins create teacher accounts; Admins create HOD accounts
+- 🏷️ Employee and department information, with HODs assigned to departments
+- 🔑 Temporary initial passwords with mandatory first-login change
+- 👥 HODs manage their department's students, teachers, announcements, clubs and events
+- 📊 Department-level dashboards
+
+</details>
+
+<details open>
+<summary><b>🛡️ Admin & Department Management</b></summary>
+<br/>
+
+- 🌐 College-wide user management for students, teachers and HODs
+- 🏛️ Create and manage departments
+- 🔄 Activate and deactivate accounts
+- 📈 System-wide dashboard statistics
+- 🧾 Activity and audit log access
+
+</details>
+
+<details open>
+<summary><b>📢 Announcements</b></summary>
+<br/>
+
+- ✍️ Create, update and delete announcements
+- 🌐 College-wide or 🏢 department-specific
+- 🎯 Year and section targeting
+- 👀 Role-based visibility
+- ⏰ Priority levels and expiry dates
+
+</details>
+
+<details open>
+<summary><b>🎭 Clubs</b></summary>
+<br/>
+
+- 🏗️ Create and manage college-wide or department clubs
+- 🙋 Join and leave clubs
+- 🚫 Duplicate membership prevention
+- 👥 Club details and member lists
+
+</details>
+
+<details open>
+<summary><b>🎉 Events</b></summary>
+<br/>
+
+- 📅 Create and manage events, organized by department
+- 📝 Event registration with deadline enforcement
+- 👥 Participant capacity limits
+- ❎ Registration cancellation
+- ⏳ Upcoming and completed event views
+
+</details>
+
+<details open>
+<summary><b>🔔 Notifications</b></summary>
+<br/>
+
+- 📬 User-specific alerts for announcements, events, registrations and club updates
+- 🔴 Unread notification count
+- ✅ Mark one or all notifications as read
+- 🗑️ Delete notifications
+
+</details>
+
+<img src="assets/divider.svg" width="100%" alt=""/>
 
 ## 🧰 Tech Stack
 
 | Layer | Technologies |
 |---|---|
-| 🎨 Frontend | React, Vite, React Router DOM, Axios, CSS3 |
-| ⚙️ Backend | Node.js, Express.js |
-| 🗄️ Database | SQLite (better-sqlite3) |
-| 🔒 Security | JWT, bcrypt, Zod, Helmet, express-rate-limit, dotenv |
+| 🎨 **Frontend** | React.js, Vite, JavaScript, CSS3, React Router DOM, Axios |
+| ⚙️ **Backend** | Node.js, Express.js |
+| 🗄️ **Database** | SQLite, better-sqlite3 |
+| 🔒 **Security** | JWT, bcrypt, Zod, Helmet, express-rate-limit, dotenv |
+| 🛠️ **Tooling** | VS Code, Git, GitHub, npm, automated API tests |
 
----
+<img src="assets/divider.svg" width="100%" alt=""/>
 
-## 📁 Structure
+## 🗂️ Project Structure
 
 ```text
 CampusConnect/
-├── frontend/   # React + Vite app (pages, components, context, services)
-├── backend/    # Express API (routes, middleware, services, db, tests)
-└── README.md
+├── 🎨 frontend/
+│   ├── src/
+│   │   ├── components/    # reusable UI
+│   │   ├── context/       # auth & app state
+│   │   ├── layouts/       # dashboard layouts
+│   │   ├── pages/         # auth, student, teacher, hod, admin
+│   │   ├── services/      # Axios API calls
+│   │   └── styles/
+│   └── vite.config.js
+├── ⚙️ backend/
+│   ├── src/
+│   │   ├── config/  db/  middleware/
+│   │   └── routes/  services/  utils/
+│   ├── data/  uploads/  tests/
+│   └── .env.example
+└── 📄 README.md
 ```
 
----
+<details>
+<summary><b>🗄️ Database tables</b></summary>
+<br/>
+
+`users` · `departments` · `students` · `teachers` · `announcements` · `clubs` · `club_members` · `events` · `event_registrations` · `notifications` · `notification_reads` · `notification_deletions` · `audit_logs` · `revoked_tokens` · `account_tokens`
+
+Primary keys, foreign keys, unique constraints and indexes keep data consistent, and migrations preserve existing records.
+
+</details>
+
+<details>
+<summary><b>🔌 API modules (REST under <code>/api</code>)</b></summary>
+<br/>
+
+| Module | Operations |
+|---|---|
+| Authentication | Login, logout, session check, password change |
+| Students / Teachers | Create, view, update, deactivate, search |
+| HODs / Departments | Create, view, update, deactivate |
+| Admin | Dashboard, user management, activity logs |
+| Announcements | CRUD, audience filtering |
+| Clubs | CRUD, membership |
+| Events | CRUD, registration |
+| Notifications | View, unread count, read, delete |
+| Dashboard | Statistics and bootstrap data |
+
+</details>
+
+<details>
+<summary><b>👤 Account creation workflow</b></summary>
+<br/>
+
+| Role | Created by | Initial password | Changes password |
+|---|---|---|---|
+| Student | Authorized staff | Set by student via activation link | Student |
+| Teacher | HOD / Admin | Temporary, set by HOD / Admin | Teacher |
+| HOD | Admin | Temporary, set by Admin | HOD |
+| Admin | Environment setup | Secure configuration | Admin |
+
+</details>
+
+<img src="assets/divider.svg" width="100%" alt=""/>
 
 ## 🚀 Getting Started
 
-**Prerequisites:** Node.js, npm, Git
+**Prerequisites:** 🟢 Node.js · 📦 npm · 🔧 Git · 💻 VS Code (recommended)
 
-**1️⃣ Clone the repo**
+### 1️⃣ Clone the repository
 ```bash
 git clone YOUR_GITHUB_REPOSITORY_URL
 cd CampusConnect
 ```
 
-**2️⃣ Set up the backend**
+### 2️⃣ Configure the backend
 ```bash
 cd backend
 npm install
-cp .env.example .env     # then fill in PORT, JWT secret, DB path, admin credentials
-npm run init-db          # creates the SQLite database + migrations
-npm run dev              # runs at http://localhost:5000
+cp .env.example .env
+```
+Open `.env` and set the port, database path, JWT secret and initial Admin credentials.
+> ⚠️ Never commit your real `.env` file.
+
+### 3️⃣ Initialize the database
+```bash
+npm run init-db
 ```
 
-**3️⃣ Set up the frontend** (new terminal)
+### 4️⃣ Start the backend
+```bash
+npm run dev
+```
+🟢 Runs at `http://localhost:5000`
+
+### 5️⃣ Configure and start the frontend
+Open a **new terminal**:
 ```bash
 cd frontend
 npm install
-npm run dev              # runs at http://localhost:5173
+npm run dev
 ```
-> 💡 Make sure mock mode is disabled in the frontend `.env` so it talks to the backend.
+> 💡 Make sure mock mode is **disabled** in the frontend `.env` so it connects to the backend.
 
-**4️⃣ Open** 👉 `http://localhost:5173`
+🟢 Runs at `http://localhost:5173`
 
----
+### 6️⃣ Open the app 🎉
+Visit **http://localhost:5173** and sign in with the Admin account from your `.env`.
+
+<img src="assets/divider.svg" width="100%" alt=""/>
 
 ## 🧪 Testing
 
 ```bash
-cd backend && npm test             # API tests
-cd ../frontend && npm run build    # production build check
+cd backend && npm test               # automated API tests
+cd ../frontend && npm run build      # production build check
 ```
 
----
+<img src="assets/divider.svg" width="100%" alt=""/>
 
-## 📊 Status
+## 📊 Project Status
 
 | Area | Status |
-|---|---|
-| Frontend, backend, database, auth, all modules | ✅ Done |
-| Automated backend tests | ✅ Done |
-| Browser verification | ⏳ Pending |
-| Email/SMS integration | ⏳ Pending |
+|---|:---:|
+| Frontend dashboards and design | ✅ Completed |
+| Backend, SQLite database, auth, role-based access | ✅ Implemented |
+| Student, teacher, HOD, admin, department management | ✅ Implemented |
+| Announcements, clubs, events, notifications | ✅ Implemented |
+| Account activation and password management | ✅ Implemented |
+| Automated backend testing | ✅ Implemented |
+| Interactive browser verification | ⏳ Pending |
+| Email / SMS integration | ⏳ Pending |
 | Production deployment | ⏳ Pending |
 
----
+<img src="assets/divider.svg" width="100%" alt=""/>
 
 ## 🔮 Roadmap
 
-📧 Email/SMS activation · ⚡ Real-time notifications · 📎 File uploads · 📈 Analytics · 🗓️ Attendance & timetable · 📚 Study materials · ☁️ Cloud deployment
+- [ ] 📧 Email and SMS for account activation
+- [ ] ⚡ Real-time notifications
+- [ ] 📎 Document and profile image uploads
+- [ ] 📈 Academic performance analytics
+- [ ] 🗓️ Attendance and timetable management
+- [ ] 📚 Assignment and study material sharing
+- [ ] 📤 Reports and data exports
+- [ ] ☁️ Cloud deployment, monitoring and backups
 
----
+<img src="assets/divider.svg" width="100%" alt=""/>
 
 <div align="center">
 
-📄 Academic & portfolio project · License to be added
+📄 Academic and portfolio project · open-source license to be added
 
-**🎓 CampusConnect: Connecting Students, Faculty and Administration**
+### 🎓 CampusConnect: Connecting Students, Faculty and Administration
 
-<img src="https://capsule-render.vercel.app/api?type=waving&color=gradient&customColorList=6,11,20&height=100&section=footer" alt="footer" />
+⭐ If you like this project, give it a star!
 
 </div>
