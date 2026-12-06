@@ -1,21 +1,39 @@
 import { createContext, useCallback, useContext, useEffect, useState } from 'react'
 import * as service from '../services/dataService'
-import LoadingSpinner from '../components/LoadingSpinner'
+import { EMPTY_DB } from '../services/dataService'
+import { useAuth } from './AuthContext'
 
 const DataContext = createContext(null)
 
 export function DataProvider({ children }) {
-  const [db, setDb] = useState(null)
+  const { status, user } = useAuth()
+  const [db, setDb] = useState(EMPTY_DB)
+  const [loading, setLoading] = useState(false)
   const [toast, setToast] = useState(null)
   const [error, setError] = useState('')
 
-  useEffect(() => {
-    service.fetchAll().then(setDb).catch((e) => setError(e.message))
-    // Keep multiple tabs in step.
-    const sync = () => service.fetchAll().then(setDb)
-    window.addEventListener('storage', sync)
-    return () => window.removeEventListener('storage', sync)
+  const loadData = useCallback(async () => {
+    setLoading(true)
+    setError('')
+    try {
+      const snapshot = await service.fetchAll()
+      setDb(snapshot)
+    } catch (e) {
+      setError(e.message || 'Could not load portal data.')
+    } finally {
+      setLoading(false)
+    }
   }, [])
+
+  useEffect(() => {
+    if (status === 'authenticated' && user && !user.mustChangePassword) {
+      loadData()
+    } else if (status === 'unauthenticated' || status === 'error' || user?.mustChangePassword) {
+      setDb(EMPTY_DB)
+      setError('')
+      setLoading(false)
+    }
+  }, [status, user?.id, user?.mustChangePassword, loadData])
 
   useEffect(() => {
     if (!toast) return undefined
@@ -36,11 +54,8 @@ export function DataProvider({ children }) {
     }
   }, [])
 
-  if (error) return <p className="boot-error">Could not load data: {error}</p>
-  if (!db) return <LoadingSpinner />
-
   return (
-    <DataContext.Provider value={{ db, run }}>
+    <DataContext.Provider value={{ db, loading, error, reload: loadData, run }}>
       {children}
       {toast && <div className={`toast ${toast.error ? 'toast-error' : ''}`} role="status">{toast.text}</div>}
     </DataContext.Provider>

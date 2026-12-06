@@ -3,7 +3,8 @@ const { z } = require('zod')
 const { getDb } = require('../db/connection')
 const { authenticate, authorizeRoles, assertDepartmentAccess } = require('../middleware/auth')
 const { validateBody } = require('../middleware/validate')
-const { assertUniqueLoginId, assertDepartmentExists, hashInitialPassword } = require('../services/peopleService')
+const { assertUniqueLoginId, assertDepartmentExists } = require('../services/peopleService')
+const { issueAccountToken } = require('../services/tokenService')
 const { AppError, asyncHandler } = require('../utils/errors')
 const { serializeStudent } = require('../utils/serializers')
 const { uid } = require('../utils/ids')
@@ -23,7 +24,6 @@ const studentSchema = z.object({
   section: z.enum(['A', 'B', 'C'], { errorMap: () => ({ message: 'Section must be A, B, or C.' }) }),
   email: z.string().trim().email('Enter a valid email address.'),
   phone: z.string().trim().regex(/^[0-9]{10,15}$/, 'Enter a valid 10–15 digit phone number.'),
-  password: z.string().min(6, 'Password must be at least 6 characters.').optional(),
   active: z.boolean().optional(),
 })
 
@@ -130,16 +130,18 @@ router.post(
     assertDepartmentExists(db, departmentId)
     assertUniqueLoginId(db, data.registerNo)
 
-    const passwordHash = await hashInitialPassword(data.password)
     const id = uid('s')
     const createdDate = today()
     const now = nowIso()
+    let issuedToken
 
     const tx = db.transaction(() => {
       db.prepare(`
-        INSERT INTO users (id, login_id, password_hash, role, name, email, phone, department_id, designation, active, must_change_password, created_at, updated_at)
-        VALUES (?, ?, ?, 'student', ?, ?, ?, ?, NULL, ?, 1, ?, ?)
-      `).run(id, data.registerNo, passwordHash, data.name, data.email, data.phone, departmentId, data.active === false ? 0 : 1, createdDate, now)
+        INSERT INTO users (
+          id, login_id, password_hash, role, name, email, phone, department_id, designation,
+          active, account_status, account_activated_at, must_change_password, created_at, updated_at
+        ) VALUES (?, ?, '!PENDING_ACTIVATION!', 'student', ?, ?, ?, ?, NULL, ?, 'pending', NULL, 0, ?, ?)
+      `).run(id, data.registerNo, data.name, data.email, data.phone, departmentId, data.active === false ? 0 : 1, createdDate, now)
 
       db.prepare('INSERT INTO students (user_id, register_no, year, section) VALUES (?, ?, ?, ?)').run(
         id,
@@ -148,20 +150,71 @@ router.post(
         data.section,
       )
 
+      issuedToken = issueAccountToken(db, {
+        userId: id,
+        purpose: 'activation',
+        createdBy: req.user.id,
+      })
+
       recordAudit(db, {
         actor: req.user,
         action: 'CREATE',
         entityType: 'student',
         entityId: id,
         departmentId,
-        summary: `${req.user.name} added "${data.name}"`,
+        summary: `${req.user.name} added "${data.name}" (pending activation)`,
         ipAddress: req.ip,
       })
     })
     tx()
 
     const created = db.prepare(`${SELECT_STUDENT} AND u.id = ?`).get(id)
-    res.status(201).json(serializeStudent(created))
+    res.status(201).json({
+      ...serializeStudent(created),
+      activationToken: issuedToken.rawToken,
+      activationExpiresAt: issuedToken.expiresAt,
+    })
+  }),
+)
+
+router.post(
+  '/:id/activation-token',
+  authorizeRoles('admin', 'hod', 'teacher'),
+  asyncHandler(async (req, res) => {
+    const db = getDb()
+    const existing = db.prepare(`${SELECT_STUDENT} AND u.id = ?`).get(req.params.id)
+    if (!existing) throw new AppError(404, 'Student not found.')
+
+    assertDepartmentAccess(req.user, existing.department_id)
+    if (existing.account_status !== 'pending') {
+      throw new AppError(400, 'This student account is already activated.')
+    }
+
+    let issuedToken
+    const tx = db.transaction(() => {
+      issuedToken = issueAccountToken(db, {
+        userId: existing.id,
+        purpose: 'activation',
+        createdBy: req.user.id,
+      })
+
+      recordAudit(db, {
+        actor: req.user,
+        action: 'ISSUE_ACTIVATION_TOKEN',
+        entityType: 'student',
+        entityId: existing.id,
+        departmentId: existing.department_id,
+        summary: `${req.user.name} reissued activation token for "${existing.name}"`,
+        ipAddress: req.ip,
+      })
+    })
+    tx()
+
+    res.json({
+      registerNo: existing.register_no,
+      activationToken: issuedToken.rawToken,
+      activationExpiresAt: issuedToken.expiresAt,
+    })
   }),
 )
 

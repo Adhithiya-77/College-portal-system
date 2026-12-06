@@ -1,10 +1,8 @@
 import axios from 'axios'
 
-export const USE_MOCK = import.meta.env.VITE_USE_MOCK !== 'false'
-
 // Shared Axios instance for the backend API.
 export const api = axios.create({
-  baseURL: import.meta.env.VITE_API_URL || '/api',
+  baseURL: import.meta.env.VITE_API_URL || 'http://localhost:5000/api',
   timeout: 10000,
   withCredentials: true,
 })
@@ -18,10 +16,16 @@ api.interceptors.request.use((config) => {
 api.interceptors.response.use(
   (response) => response,
   (error) => {
+    const status = error.response?.status
+    const url = error.config?.url || ''
+    if (status === 401 && !url.includes('/auth/login') && !url.includes('/auth/me') && !url.includes('/auth/logout')) {
+      window.dispatchEvent(new CustomEvent('cc:unauthorized'))
+    }
     const message = error.response?.data?.message || error.message || 'Request failed.'
     const wrapped = new Error(message)
     wrapped.response = error.response
-    wrapped.status = error.response?.status
+    wrapped.status = status
+    wrapped.isNetworkError = !error.response
     return Promise.reject(wrapped)
   },
 )

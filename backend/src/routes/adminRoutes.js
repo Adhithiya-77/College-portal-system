@@ -5,6 +5,7 @@ const { authenticate, authorizeRoles } = require('../middleware/auth')
 const { validateBody } = require('../middleware/validate')
 const { AppError, asyncHandler } = require('../utils/errors')
 const { serializeUserAuth } = require('../utils/serializers')
+const { issueAccountToken } = require('../services/tokenService')
 const { uid } = require('../utils/ids')
 const { today, nowIso } = require('../utils/dates')
 const { recordAudit } = require('../utils/audit')
@@ -60,10 +61,20 @@ router.put(
     if (!target) throw new AppError(404, 'User not found.')
 
     const activeInt = req.body.active ? 1 : 0
+    const nextStatus = req.body.active
+      ? String(target.password_hash || '').startsWith('!')
+        ? 'pending'
+        : 'active'
+      : 'inactive'
     const now = nowIso()
 
     const tx = db.transaction(() => {
-      db.prepare('UPDATE users SET active = ?, updated_at = ? WHERE id = ?').run(activeInt, now, req.params.id)
+      db.prepare('UPDATE users SET active = ?, account_status = ?, updated_at = ? WHERE id = ?').run(
+        activeInt,
+        nextStatus,
+        now,
+        req.params.id,
+      )
       db.prepare(`
         INSERT INTO notifications (
           id, title, message, notification_type, related_entity_type, related_entity_id,
@@ -117,6 +128,43 @@ router.get(
         createdAt: r.created_at,
       })),
     )
+  }),
+)
+
+router.post(
+  '/users/:id/reset-token',
+  asyncHandler(async (req, res) => {
+    const db = getDb()
+    const target = db.prepare('SELECT * FROM users WHERE id = ?').get(req.params.id)
+    if (!target) throw new AppError(404, 'User not found.')
+    if (!target.active || target.account_status === 'inactive') {
+      throw new AppError(400, 'Cannot issue a reset token for an inactive account.')
+    }
+
+    let issued
+    const tx = db.transaction(() => {
+      issued = issueAccountToken(db, {
+        userId: target.id,
+        purpose: 'password_reset',
+        createdBy: req.user.id,
+      })
+      recordAudit(db, {
+        actor: req.user,
+        action: 'ISSUE_RESET_TOKEN',
+        entityType: 'user',
+        entityId: target.id,
+        departmentId: target.department_id,
+        summary: `${req.user.name} issued a password reset token for ${target.login_id}`,
+        ipAddress: req.ip,
+      })
+    })
+    tx()
+
+    res.json({
+      loginId: target.login_id,
+      resetToken: issued.rawToken,
+      expiresAt: issued.expiresAt,
+    })
   }),
 )
 

@@ -152,7 +152,8 @@ npm test
 SQLite tables with `PRAGMA foreign_keys = ON`:
 
 - `departments` (`id`, `code` UNIQUE, `name`, `description`, `hod_id` UNIQUE, `status`)
-- `users` (`id`, `login_id` UNIQUE, `password_hash`, `role`, `name`, `email`, `phone`, `department_id` FK, `designation`, `active`, `must_change_password`, `created_at`, `updated_at`)
+- `users` (`id`, `login_id` UNIQUE, `password_hash`, `role`, `name`, `email`, `phone`, `department_id` FK, `designation`, `active`, `account_status`, `account_activated_at`, `must_change_password`, `password_changed_at`, `created_at`, `updated_at`)
+- `account_tokens` (`id`, `user_id` FK, `token_hash` UNIQUE, `purpose`, `expires_at`, `used_at`, `invalidated_at`, `created_by`, `created_at`)
 - `students` (`user_id` PK/FK -> `users.id`, `register_no` UNIQUE, `year`, `section`)
 - `teachers` (`user_id` PK/FK -> `users.id`, `employee_id` UNIQUE, `designation`)
 - `announcements` (`id`, `title`, `description`, `author_id` FK, `creator_role`, `department_id` FK, `target_*`, `important`, `date`, `expiry_date`, `status`)
@@ -176,10 +177,12 @@ Authentication: `Authorization: Bearer <jwt>` header and/or `httpOnly` `cc_token
 ### Authentication
 | Method | Endpoint | Access | Description |
 | :--- | :--- | :--- | :--- |
-| `POST` | `/auth/login` | Public (rate-limited) | Login with `{ loginId, password }` for Student, Teacher, HOD, or Admin; auto-detects role |
+| `POST` | `/auth/login` | Public (rate-limited) | Login with `{ loginId, password, remember? }` for Student, Teacher, HOD, or Admin; auto-detects role |
+| `POST` | `/auth/activate-account` | Public (rate-limited) | Activate pending Student account with `{ token, password, confirmPassword }` |
+| `POST` | `/auth/reset-password` | Public (rate-limited) | Reset password using single-use reset token `{ token, password, confirmPassword }` |
 | `POST` | `/auth/logout` | Authenticated/Optional | Revokes current JWT (`jti`) and clears `cc_token` cookie |
 | `GET` | `/auth/me` | Authenticated | Returns current authenticated user profile |
-| `POST` | `/auth/change-password` | Authenticated | Updates current user's password (`currentPassword`, `newPassword`) |
+| `POST` | `/auth/change-password` | Authenticated | Updates current user's password (`currentPassword`, `newPassword`, `confirmPassword`) and renews JWT |
 | `POST` | `/auth/forgot-password` | Public (rate-limited) | Submits admin notification for a reset request without user enumeration |
 
 ### Bootstrap, Dashboard & Audit Logs
@@ -200,8 +203,9 @@ Authentication: `Authorization: Bearer <jwt>` header and/or `httpOnly` `cc_token
 | `GET` | `/students` | Admin, HOD, Teacher, Student (self) | List scoped students |
 | `GET` | `/students/:id` | Admin, HOD/Teacher (dept), Student (self) | Get student details |
 | `POST` | `/students` | Admin, HOD/Teacher (own dept) | Create student |
-| `PUT` | `/students/:id` | Admin, HOD/Teacher (own dept) | Update student |
-| `DELETE` | `/students/:id` | Admin, HOD/Teacher (own dept) | Delete student |
+| `PUT` / `DELETE` | `/students/:id` | Admin, HOD/Teacher (own dept) | Update or delete student |
+| `POST` | `/students/:id/activation-token` | Admin, HOD/Teacher (own dept) | Issue new single-use activation token for a pending student |
+| `POST` | `/admin/users/:id/reset-token` | Admin | Issue single-use password reset token for a user |
 | `GET` | `/teachers` | Admin, HOD (dept), Teacher (self) | List scoped teachers |
 | `POST` | `/teachers` | Admin, HOD (own dept) | Create teacher |
 | `PUT` | `/teachers/:id` | Admin, HOD (own dept) | Update teacher |

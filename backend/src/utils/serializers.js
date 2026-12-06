@@ -21,7 +21,10 @@ function serializeStudent(row) {
     email: row.email,
     phone: row.phone,
     active: Boolean(row.active),
+    accountStatus: row.account_status || (row.active ? 'active' : 'inactive'),
+    accountActivatedAt: row.account_activated_at || '',
     mustChangePassword: Boolean(row.must_change_password),
+    passwordChangedAt: row.password_changed_at || '',
     createdAt: row.created_at,
   }
 }
@@ -36,7 +39,10 @@ function serializeTeacher(row) {
     email: row.email,
     phone: row.phone,
     active: Boolean(row.active),
+    accountStatus: row.account_status || (row.active ? 'active' : 'inactive'),
+    accountActivatedAt: row.account_activated_at || '',
     mustChangePassword: Boolean(row.must_change_password),
+    passwordChangedAt: row.password_changed_at || '',
     createdAt: row.created_at,
   }
 }
@@ -51,7 +57,10 @@ function serializeHod(row) {
     email: row.email,
     phone: row.phone,
     active: Boolean(row.active),
+    accountStatus: row.account_status || (row.active ? 'active' : 'inactive'),
+    accountActivatedAt: row.account_activated_at || '',
     mustChangePassword: Boolean(row.must_change_password),
+    passwordChangedAt: row.password_changed_at || '',
     createdAt: row.created_at,
   }
 }
@@ -66,7 +75,9 @@ function serializeAdmin(row) {
     designation: row.designation || '',
     departmentId: '',
     active: Boolean(row.active),
+    accountStatus: row.account_status || (row.active ? 'active' : 'inactive'),
     mustChangePassword: Boolean(row.must_change_password),
+    passwordChangedAt: row.password_changed_at || '',
   }
 }
 
@@ -80,7 +91,10 @@ function serializeUserAuth(userRow, studentRow = null) {
     phone: userRow.phone,
     departmentId: userRow.department_id || '',
     active: Boolean(userRow.active),
+    accountStatus: userRow.account_status || (userRow.active ? 'active' : 'inactive'),
+    accountActivatedAt: userRow.account_activated_at || '',
     mustChangePassword: Boolean(userRow.must_change_password),
+    passwordChangedAt: userRow.password_changed_at || '',
     createdAt: userRow.created_at,
   }
 

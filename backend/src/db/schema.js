@@ -21,9 +21,24 @@ CREATE TABLE IF NOT EXISTS users (
   department_id TEXT REFERENCES departments(id) ON DELETE RESTRICT,
   designation TEXT,
   active INTEGER NOT NULL DEFAULT 1 CHECK (active IN (0, 1)),
+  account_status TEXT NOT NULL DEFAULT 'active' CHECK (account_status IN ('pending', 'active', 'inactive')),
+  account_activated_at TEXT,
   must_change_password INTEGER NOT NULL DEFAULT 0 CHECK (must_change_password IN (0, 1)),
+  password_changed_at TEXT,
   created_at TEXT NOT NULL,
   updated_at TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS account_tokens (
+  id TEXT PRIMARY KEY,
+  user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  token_hash TEXT NOT NULL UNIQUE,
+  purpose TEXT NOT NULL CHECK (purpose IN ('activation', 'password_reset')),
+  expires_at TEXT NOT NULL,
+  used_at TEXT,
+  invalidated_at TEXT,
+  created_by TEXT REFERENCES users(id) ON DELETE SET NULL,
+  created_at TEXT NOT NULL
 );
 
 CREATE TABLE IF NOT EXISTS students (
@@ -187,12 +202,17 @@ CREATE INDEX IF NOT EXISTS idx_notification_deletions_user ON notification_delet
 CREATE INDEX IF NOT EXISTS idx_audit_logs_dept_date ON audit_logs(department_id, created_at DESC);
 CREATE INDEX IF NOT EXISTS idx_audit_logs_actor ON audit_logs(actor_id);
 CREATE INDEX IF NOT EXISTS idx_revoked_tokens_expires ON revoked_tokens(expires_at);
+CREATE INDEX IF NOT EXISTS idx_account_tokens_user_purpose ON account_tokens(user_id, purpose);
+CREATE INDEX IF NOT EXISTS idx_account_tokens_expires ON account_tokens(expires_at);
 `
 
 const COLUMN_MIGRATIONS = [
   ['departments', 'description', "TEXT NOT NULL DEFAULT ''"],
   ['departments', 'status', "TEXT NOT NULL DEFAULT 'active'"],
   ['users', 'must_change_password', 'INTEGER NOT NULL DEFAULT 0'],
+  ['users', 'account_status', "TEXT NOT NULL DEFAULT 'active'"],
+  ['users', 'account_activated_at', 'TEXT'],
+  ['users', 'password_changed_at', 'TEXT'],
   ['announcements', 'creator_role', "TEXT DEFAULT ''"],
   ['announcements', 'expiry_date', "TEXT DEFAULT ''"],
   ['announcements', 'status', "TEXT NOT NULL DEFAULT 'active'"],

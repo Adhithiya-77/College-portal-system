@@ -50,9 +50,19 @@ usersRouter.patch(
     if (!target) throw new AppError(404, 'User not found.')
 
     const activeInt = req.body.active ? 1 : 0
+    const nextStatus = req.body.active
+      ? String(target.password_hash || '').startsWith('!')
+        ? 'pending'
+        : 'active'
+      : 'inactive'
     const now = nowIso()
     const tx = db.transaction(() => {
-      db.prepare('UPDATE users SET active = ?, updated_at = ? WHERE id = ?').run(activeInt, now, req.params.id)
+      db.prepare('UPDATE users SET active = ?, account_status = ?, updated_at = ? WHERE id = ?').run(
+        activeInt,
+        nextStatus,
+        now,
+        req.params.id,
+      )
       db.prepare(`
         INSERT INTO notifications (
           id, title, message, notification_type, related_entity_type, related_entity_id,

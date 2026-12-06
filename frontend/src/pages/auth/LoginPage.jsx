@@ -1,27 +1,60 @@
-import { useState } from 'react'
-import { Navigate, useNavigate } from 'react-router-dom'
+import { useEffect, useState } from 'react'
+import { Link, Navigate, useLocation, useNavigate } from 'react-router-dom'
 import { Eye, EyeOff, Lock, User } from 'lucide-react'
 import Logo from '../../components/Logo'
 import Modal from '../../components/Modal'
 import RecordForm from '../../components/RecordForm'
+import LoadingSpinner from '../../components/LoadingSpinner'
 import { useAuth } from '../../context/AuthContext'
 import { useData } from '../../context/DataContext'
 
-const remembered = () => { try { return localStorage.getItem('cc_login_id') || '' } catch { return '' } }
+const REMEMBER_ID_KEY = 'cc_remember_login_id'
+
+const getRememberedLoginId = () => {
+  try {
+    // Clean up legacy cc_login_id key so stale IDs like ADM001 are not prefilled.
+    localStorage.removeItem('cc_login_id')
+    return localStorage.getItem(REMEMBER_ID_KEY) || ''
+  } catch {
+    return ''
+  }
+}
 
 export default function LoginPage() {
-  const { user, login } = useAuth()
+  const { user, status, authReason, login } = useAuth()
   const { run } = useData()
   const navigate = useNavigate()
-  const [loginId, setLoginId] = useState(remembered)
+  const location = useLocation()
+  const [loginId, setLoginId] = useState('')
   const [password, setPassword] = useState('')
-  const [remember, setRemember] = useState(() => !!remembered())
+  const [remember, setRemember] = useState(false)
   const [show, setShow] = useState(false)
   const [errors, setErrors] = useState({})
   const [busy, setBusy] = useState(false)
   const [forgot, setForgot] = useState(false)
 
-  if (user) return <Navigate to={`/${user.role}/dashboard`} replace />
+  useEffect(() => {
+    const savedId = getRememberedLoginId()
+    if (savedId) {
+      setLoginId(savedId)
+      setRemember(true)
+    }
+  }, [])
+
+  if (status === 'loading') {
+    return <LoadingSpinner label="Checking session…" />
+  }
+
+  if (status === 'authenticated' && user) {
+    return <Navigate to={user.mustChangePassword ? '/change-password' : `/${user.role}/dashboard`} replace />
+  }
+
+  const sessionNotice =
+    location.state?.reason === 'expired' || authReason === 'expired'
+      ? 'Your session has expired or was signed out. Please sign in again.'
+      : status === 'error'
+        ? 'Unable to verify session with the server. Please ensure the backend is running.'
+        : ''
 
   const submit = async (e) => {
     e.preventDefault()
@@ -34,9 +67,9 @@ export default function LoginPage() {
     setBusy(true)
     try {
       const signedIn = await login(loginId, password, remember)
-      if (remember) localStorage.setItem('cc_login_id', loginId.trim())
-      else localStorage.removeItem('cc_login_id')
-      navigate(`/${signedIn.role}/dashboard`, { replace: true })
+      if (remember) localStorage.setItem(REMEMBER_ID_KEY, loginId.trim())
+      else localStorage.removeItem(REMEMBER_ID_KEY)
+      navigate(signedIn.mustChangePassword ? '/change-password' : `/${signedIn.role}/dashboard`, { replace: true })
     } catch (err) {
       setErrors({ form: err.response?.data?.message || err.message })
       setBusy(false)
@@ -54,17 +87,18 @@ export default function LoginPage() {
         <small>Authorised users only</small>
       </section>
       <section className="login-main">
-        <form className="login-form" onSubmit={submit} noValidate>
+        <form className="login-form" onSubmit={submit} autoComplete="off" noValidate>
           <div className="login-mobile-logo"><Logo /></div>
           <h1>Sign in</h1>
           <p className="muted">Use your Register Number, Employee ID or Admin ID.</p>
+          {sessionNotice && !errors.form && <div className="alert" role="status">{sessionNotice}</div>}
           {errors.form && <div className="alert" role="alert">{errors.form}</div>}
 
           <div className="field">
             <label htmlFor="loginId">Login ID</label>
             <div className="input-icon">
               <User size={17} />
-              <input id="loginId" autoComplete="username" value={loginId} aria-invalid={!!errors.loginId} onChange={(e) => setLoginId(e.target.value)} />
+              <input id="loginId" name="loginId" autoComplete="off" value={loginId} aria-invalid={!!errors.loginId} onChange={(e) => setLoginId(e.target.value)} />
             </div>
             {errors.loginId && <small className="error">{errors.loginId}</small>}
           </div>
@@ -73,7 +107,7 @@ export default function LoginPage() {
             <label htmlFor="password">Password</label>
             <div className="input-icon">
               <Lock size={17} />
-              <input id="password" type={show ? 'text' : 'password'} autoComplete="current-password" value={password} aria-invalid={!!errors.password} onChange={(e) => setPassword(e.target.value)} />
+              <input id="password" name="password" type={show ? 'text' : 'password'} autoComplete="new-password" value={password} aria-invalid={!!errors.password} onChange={(e) => setPassword(e.target.value)} />
               <button type="button" onClick={() => setShow(!show)} aria-label={show ? 'Hide password' : 'Show password'}>
                 {show ? <EyeOff size={17} /> : <Eye size={17} />}
               </button>
@@ -87,6 +121,11 @@ export default function LoginPage() {
           </div>
 
           <button className="btn btn-gold btn-block" disabled={busy}>{busy ? 'Signing in…' : 'Login'}</button>
+
+          <div className="login-options" style={{ marginTop: 12 }}>
+            <Link to="/activate-account" className="link-btn">Activate student account</Link>
+            <Link to="/reset-password" className="link-btn">Have a reset token?</Link>
+          </div>
         </form>
       </section>
 
@@ -96,7 +135,7 @@ export default function LoginPage() {
           <RecordForm fields={[{ name: 'loginId', label: 'Login ID', wide: true }]} initial={{ loginId }} submitLabel="Send request"
             onCancel={() => setForgot(false)}
             onSubmit={async (v) => {
-              const ok = await run(async (s) => { await s.requestPasswordReset(v.loginId); return s.fetchAll() }, 'Reset request sent to the administrator')
+              const ok = await run((s) => s.requestPasswordReset(v.loginId), 'Reset request sent to the administrator')
               if (ok) setForgot(false)
             }} />
         </Modal>

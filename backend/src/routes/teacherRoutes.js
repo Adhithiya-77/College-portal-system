@@ -4,6 +4,7 @@ const { getDb } = require('../db/connection')
 const { authenticate, authorizeRoles, assertDepartmentAccess } = require('../middleware/auth')
 const { validateBody } = require('../middleware/validate')
 const { assertUniqueLoginId, assertDepartmentExists, hashInitialPassword } = require('../services/peopleService')
+const { validateStrongPassword } = require('../utils/passwordPolicy')
 const { AppError, asyncHandler } = require('../utils/errors')
 const { serializeTeacher } = require('../utils/serializers')
 const { uid } = require('../utils/ids')
@@ -12,7 +13,7 @@ const { recordAudit } = require('../utils/audit')
 
 const router = express.Router()
 
-const teacherSchema = z.object({
+const teacherBaseSchema = z.object({
   name: z.string().trim().min(1, 'Name is required.').max(120),
   employeeId: z
     .string()
@@ -22,8 +23,13 @@ const teacherSchema = z.object({
   designation: z.string().trim().min(1, 'Designation is required.').max(100),
   email: z.string().trim().email('Enter a valid email address.'),
   phone: z.string().trim().regex(/^[0-9]{10,15}$/, 'Enter a valid 10–15 digit phone number.'),
-  password: z.string().min(6, 'Password must be at least 6 characters.').optional(),
   active: z.boolean().optional(),
+})
+
+const createTeacherSchema = teacherBaseSchema.extend({
+  initialPassword: z.string().optional(),
+  password: z.string().optional(),
+  confirmPassword: z.string().optional(),
 })
 
 const SELECT_TEACHER = `
@@ -106,10 +112,13 @@ router.get(
 router.post(
   '/',
   authorizeRoles('admin', 'hod'),
-  validateBody(teacherSchema),
+  validateBody(createTeacherSchema),
   asyncHandler(async (req, res) => {
     const data = req.body
     const db = getDb()
+
+    const rawInitialPassword = data.initialPassword ?? data.password
+    validateStrongPassword(rawInitialPassword, data.confirmPassword)
 
     const departmentId = req.user.role === 'admin' ? data.departmentId : req.user.departmentId
     if (!departmentId) throw new AppError(400, 'Department is required.')
@@ -120,15 +129,17 @@ router.post(
     assertDepartmentExists(db, departmentId)
     assertUniqueLoginId(db, data.employeeId)
 
-    const passwordHash = await hashInitialPassword(data.password)
+    const passwordHash = await hashInitialPassword(rawInitialPassword)
     const id = uid('t')
     const createdDate = today()
     const now = nowIso()
 
     const tx = db.transaction(() => {
       db.prepare(`
-        INSERT INTO users (id, login_id, password_hash, role, name, email, phone, department_id, designation, active, must_change_password, created_at, updated_at)
-        VALUES (?, ?, ?, 'teacher', ?, ?, ?, ?, ?, ?, 1, ?, ?)
+        INSERT INTO users (
+          id, login_id, password_hash, role, name, email, phone, department_id, designation,
+          active, account_status, account_activated_at, must_change_password, created_at, updated_at
+        ) VALUES (?, ?, ?, 'teacher', ?, ?, ?, ?, ?, ?, 'active', ?, 1, ?, ?)
       `).run(
         id,
         data.employeeId,
@@ -139,6 +150,7 @@ router.post(
         departmentId,
         data.designation,
         data.active === false ? 0 : 1,
+        now,
         createdDate,
         now,
       )
@@ -169,7 +181,7 @@ router.post(
 router.put(
   '/:id',
   authorizeRoles('admin', 'hod'),
-  validateBody(teacherSchema),
+  validateBody(teacherBaseSchema),
   asyncHandler(async (req, res) => {
     const data = req.body
     const db = getDb()

@@ -1,54 +1,90 @@
-// Authentication layer. To use a real backend, set VITE_USE_MOCK=false.
-import { api, USE_MOCK } from './api'
-import { readDb } from './mockDb'
-import { demoCredentials, DEFAULT_PASSWORD } from '../data/demoCredentials'
-import { allUsers } from './access'
+import { api } from './api'
 
-const SESSION = 'cc_session'
+const TOKEN_KEY = 'cc_token'
+const LEGACY_SESSION_KEY = 'cc_session'
+const LOGIN_ID_KEY = 'cc_login_id'
 
-function clearLocalSession() {
+export function clearAuthStorage({ clearRememberedId = false } = {}) {
   for (const store of [localStorage, sessionStorage]) {
-    store.removeItem(SESSION)
-    store.removeItem('cc_token')
+    store.removeItem(TOKEN_KEY)
+    store.removeItem(LEGACY_SESSION_KEY)
+    if (clearRememberedId) {
+      store.removeItem(LOGIN_ID_KEY)
+      store.removeItem('cc_remember_login_id')
+    }
   }
 }
 
-export async function login(loginId, password, remember) {
-  let result
-  if (USE_MOCK) {
-    const user = allUsers(readDb()).find((u) => u.loginId.toLowerCase() === loginId.trim().toLowerCase())
-    const expected = user && (demoCredentials[user.loginId] || DEFAULT_PASSWORD)
-    if (!user || password !== expected) throw new Error('Incorrect Login ID or password.')
-    if (!user.active) throw new Error('This account is deactivated. Contact the administrator.')
-    result = { user, token: `mock-${user.id}` }
-  } else {
-    result = (await api.post('/auth/login', { loginId, password })).data
-  }
-  clearLocalSession()
-  const store = remember ? localStorage : sessionStorage
-  store.setItem(SESSION, JSON.stringify({ id: result.user.id, role: result.user.role }))
-  store.setItem('cc_token', result.token)
-  return result.user
-}
-
-export function getSession() {
+export function hasStoredToken() {
   try {
-    return JSON.parse(localStorage.getItem(SESSION) || sessionStorage.getItem(SESSION))
+    return Boolean(localStorage.getItem(TOKEN_KEY) || sessionStorage.getItem(TOKEN_KEY))
   } catch {
-    return null
+    return false
   }
 }
 
-export function logout() {
-  const token = localStorage.getItem('cc_token') || sessionStorage.getItem('cc_token')
-  clearLocalSession()
-  if (!USE_MOCK && token) {
-    api.post('/auth/logout', {}, { headers: { Authorization: `Bearer ${token}` } }).catch(() => {})
+function updateStoredToken(token) {
+  if (!token) return
+  if (localStorage.getItem(TOKEN_KEY)) {
+    localStorage.setItem(TOKEN_KEY, token)
+  } else if (sessionStorage.getItem(TOKEN_KEY)) {
+    sessionStorage.setItem(TOKEN_KEY, token)
+  } else {
+    sessionStorage.setItem(TOKEN_KEY, token)
   }
 }
 
-export async function changePassword(currentPassword, newPassword) {
-  if (USE_MOCK) return { message: 'Password updated successfully.' }
-  const res = await api.post('/auth/change-password', { currentPassword, newPassword })
-  return res.data
+export async function login(loginId, password, remember = false) {
+  const { data } = await api.post('/auth/login', { loginId, password, remember: Boolean(remember) })
+  clearAuthStorage()
+  const store = remember ? localStorage : sessionStorage
+  store.setItem(TOKEN_KEY, data.token)
+  return data.user
+}
+
+export async function verifySession() {
+  localStorage.removeItem(LEGACY_SESSION_KEY)
+  sessionStorage.removeItem(LEGACY_SESSION_KEY)
+  const { data } = await api.get('/auth/me')
+  if (!data?.user || !data.user.active || data.user.accountStatus === 'pending') {
+    throw Object.assign(new Error('Invalid or inactive user session.'), { status: 401 })
+  }
+  return data.user
+}
+
+export async function logout() {
+  const token = localStorage.getItem(TOKEN_KEY) || sessionStorage.getItem(TOKEN_KEY)
+  try {
+    await api.post(
+      '/auth/logout',
+      {},
+      token ? { headers: { Authorization: `Bearer ${token}` } } : undefined,
+    )
+  } catch {
+    // Always clear local auth state even if the server is unreachable.
+  } finally {
+    clearAuthStorage({ clearRememberedId: true })
+  }
+}
+
+export async function changePassword(currentPassword, newPassword, confirmPassword) {
+  const { data } = await api.post('/auth/change-password', {
+    currentPassword,
+    newPassword,
+    confirmPassword,
+  })
+  if (data?.token) {
+    updateStoredToken(data.token)
+  }
+  return data
+}
+
+export async function activateAccount({ token, password, confirmPassword }) {
+  const { data } = await api.post('/auth/activate-account', { token, password, confirmPassword })
+  return data
+}
+
+export async function resetPassword({ token, password, confirmPassword }) {
+  const { data } = await api.post('/auth/reset-password', { token, password, confirmPassword })
+  return data
 }

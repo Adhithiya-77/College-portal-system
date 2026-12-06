@@ -3,7 +3,8 @@ const { z } = require('zod')
 const { getDb } = require('../db/connection')
 const { authenticate, authorizeRoles } = require('../middleware/auth')
 const { validateBody } = require('../middleware/validate')
-const { assertUniqueLoginId, assignHodToDepartment, hashInitialPassword } = require('../services/peopleService')
+const { assertUniqueLoginId, assertDepartmentExists, assignHodToDepartment, hashInitialPassword } = require('../services/peopleService')
+const { validateStrongPassword } = require('../utils/passwordPolicy')
 const { AppError, asyncHandler } = require('../utils/errors')
 const { serializeHod } = require('../utils/serializers')
 const { uid } = require('../utils/ids')
@@ -12,7 +13,7 @@ const { recordAudit } = require('../utils/audit')
 
 const router = express.Router()
 
-const hodSchema = z.object({
+const hodBaseSchema = z.object({
   name: z.string().trim().min(1, 'Name is required.').max(120),
   employeeId: z
     .string()
@@ -22,8 +23,14 @@ const hodSchema = z.object({
   designation: z.string().trim().min(1, 'Designation is required.').max(100),
   email: z.string().trim().email('Enter a valid email address.'),
   phone: z.string().trim().regex(/^[0-9]{10,15}$/, 'Enter a valid 10–15 digit phone number.'),
-  password: z.string().min(6, 'Password must be at least 6 characters.').optional(),
   active: z.boolean().optional(),
+})
+
+const createHodSchema = hodBaseSchema.extend({
+  departmentId: z.string().trim().min(1, 'Department is required for an HOD.'),
+  initialPassword: z.string().optional(),
+  password: z.string().optional(),
+  confirmPassword: z.string().optional(),
 })
 
 router.use(authenticate)
@@ -59,22 +66,28 @@ router.get(
 router.post(
   '/',
   authorizeRoles('admin'),
-  validateBody(hodSchema),
+  validateBody(createHodSchema),
   asyncHandler(async (req, res) => {
     const data = req.body
     const db = getDb()
 
+    const rawInitialPassword = data.initialPassword ?? data.password
+    validateStrongPassword(rawInitialPassword, data.confirmPassword)
+
+    assertDepartmentExists(db, data.departmentId)
     assertUniqueLoginId(db, data.employeeId)
-    const passwordHash = await hashInitialPassword(data.password)
+    const passwordHash = await hashInitialPassword(rawInitialPassword)
     const id = uid('h')
     const createdDate = today()
     const now = nowIso()
 
     const tx = db.transaction(() => {
       db.prepare(`
-        INSERT INTO users (id, login_id, password_hash, role, name, email, phone, department_id, designation, active, must_change_password, created_at, updated_at)
-        VALUES (?, ?, ?, 'hod', ?, ?, ?, NULL, ?, ?, 1, ?, ?)
-      `).run(id, data.employeeId, passwordHash, data.name, data.email, data.phone, data.designation, data.active === false ? 0 : 1, createdDate, now)
+        INSERT INTO users (
+          id, login_id, password_hash, role, name, email, phone, department_id, designation,
+          active, account_status, account_activated_at, must_change_password, created_at, updated_at
+        ) VALUES (?, ?, ?, 'hod', ?, ?, ?, NULL, ?, ?, 'active', ?, 1, ?, ?)
+      `).run(id, data.employeeId, passwordHash, data.name, data.email, data.phone, data.designation, data.active === false ? 0 : 1, now, createdDate, now)
 
       if (data.departmentId) {
         assignHodToDepartment(db, id, data.departmentId)
@@ -100,7 +113,7 @@ router.post(
 router.put(
   '/:id',
   authorizeRoles('admin'),
-  validateBody(hodSchema),
+  validateBody(hodBaseSchema),
   asyncHandler(async (req, res) => {
     const data = req.body
     const db = getDb()

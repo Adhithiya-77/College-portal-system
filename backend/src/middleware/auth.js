@@ -51,8 +51,17 @@ function authenticate(req, _res, next) {
   if (!loaded) {
     return next(new AppError(401, 'User account not found.'))
   }
-  if (!loaded.user.active) {
+  if (loaded.user.accountStatus === 'pending') {
+    return next(new AppError(403, 'Account is pending activation. Please activate your account first.'))
+  }
+  if (!loaded.user.active || loaded.user.accountStatus === 'inactive') {
     return next(new AppError(403, 'This account is deactivated. Contact the administrator.'))
+  }
+  if (payload.role && payload.role !== loaded.user.role) {
+    return next(new AppError(401, 'Session role mismatch. Please sign in again.'))
+  }
+  if (loaded.user.mustChangePassword && req.baseUrl !== '/api/auth') {
+    return next(new AppError(403, 'Password change required before accessing portal resources.'))
   }
 
   req.user = loaded.user

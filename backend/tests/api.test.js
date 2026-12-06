@@ -16,7 +16,7 @@ process.env.ADMIN_PASSWORD = 'AdminTestPassword@123'
 process.env.BCRYPT_ROUNDS = '4'
 
 const { initializeDatabase } = require('../src/db/init')
-const { closeDb } = require('../src/db/connection')
+const { getDb, closeDb } = require('../src/db/connection')
 const { createApp } = require('../src/app')
 
 let server
@@ -145,6 +145,7 @@ describe('CampusConnect Backend API & Security Suite', () => {
         designation: 'Assistant Professor',
         email: 'illegal@campusconnect.edu',
         phone: '9876543212',
+        initialPassword: 'TempTeacher@123',
       },
     })
     assert.equal(createTeacher.status, 403)
@@ -326,7 +327,7 @@ describe('CampusConnect Backend API & Security Suite', () => {
     assert.equal(delDept.status, 200)
   })
 
-  it('6. Verifies must_change_password, pagination, club join/leave, announcement expiry, event deadlines, and notification CRUD', async () => {
+  it('6. Verifies pagination, club join/leave, announcement expiry, event deadlines, and notification CRUD', async () => {
     const admin = await loginAs('ADM001', process.env.ADMIN_PASSWORD)
 
     // Admin dashboard, users, activity logs
@@ -346,44 +347,20 @@ describe('CampusConnect Backend API & Security Suite', () => {
     assert.ok(Array.isArray(pagedStudents.data.items))
     assert.ok(pagedStudents.data.items.length <= 3)
 
-    // Newly created student has mustChangePassword=true; cleared on change-password
-    const newStudent = await request('POST', '/api/students', {
-      token: admin.token,
-      body: {
-        name: 'First Login Student',
-        registerNo: '731123AD888',
-        departmentId: 'd-aids',
-        year: '2',
-        section: 'A',
-        email: 'first.ad888@campusconnect.edu',
-        phone: '9876500001',
-      },
-    })
-    assert.equal(newStudent.status, 201)
-    assert.equal(newStudent.data.mustChangePassword, true)
-
-    const firstLogin = await loginAs('731123AD888', 'Welcome@123')
-    assert.equal(firstLogin.user.mustChangePassword, true)
-
-    const changed = await request('POST', '/api/auth/change-password', {
-      token: firstLogin.token,
-      body: { currentPassword: 'Welcome@123', newPassword: 'NewSecurePassword@123' },
-    })
-    assert.equal(changed.status, 200)
-    assert.equal(changed.data.user.mustChangePassword, false)
+    const studentLogin = await loginAs('731123AD001', 'Student@123')
 
     // Club join / duplicate prevention / members / leave
-    const join = await request('POST', '/api/clubs/c1/join', { token: firstLogin.token })
+    const join = await request('POST', '/api/clubs/c1/join', { token: studentLogin.token })
     assert.equal(join.status, 201)
 
-    const dupJoin = await request('POST', '/api/clubs/c1/join', { token: firstLogin.token })
+    const dupJoin = await request('POST', '/api/clubs/c1/join', { token: studentLogin.token })
     assert.equal(dupJoin.status, 409)
 
-    const members = await request('GET', '/api/clubs/c1/members', { token: firstLogin.token })
+    const members = await request('GET', '/api/clubs/c1/members', { token: studentLogin.token })
     assert.equal(members.status, 200)
-    assert.ok(members.data.some((m) => m.userId === firstLogin.user.id))
+    assert.ok(members.data.some((m) => m.userId === studentLogin.user.id))
 
-    const leave = await request('POST', '/api/clubs/c1/leave', { token: firstLogin.token })
+    const leave = await request('POST', '/api/clubs/c1/leave', { token: studentLogin.token })
     assert.equal(leave.status, 200)
 
     // Expired announcement is excluded from my-feed
@@ -400,7 +377,7 @@ describe('CampusConnect Backend API & Security Suite', () => {
     })
     assert.equal(expiredAnn.status, 201)
 
-    const feed = await request('GET', '/api/announcements/my-feed', { token: firstLogin.token })
+    const feed = await request('GET', '/api/announcements/my-feed', { token: studentLogin.token })
     assert.equal(feed.status, 200)
     assert.ok(!feed.data.some((a) => a.id === expiredAnn.data.id))
 
@@ -422,33 +399,279 @@ describe('CampusConnect Backend API & Security Suite', () => {
     })
     assert.equal(deadlineEv.status, 201)
 
-    const lateReg = await request('POST', `/api/events/${deadlineEv.data.id}/register`, { token: firstLogin.token })
+    const lateReg = await request('POST', `/api/events/${deadlineEv.data.id}/register`, { token: studentLogin.token })
     assert.equal(lateReg.status, 400)
 
     // Notification unread count, PUT read, PUT read-all, DELETE
-    const unreadBefore = await request('GET', '/api/notifications/unread-count', { token: firstLogin.token })
+    const unreadBefore = await request('GET', '/api/notifications/unread-count', { token: studentLogin.token })
     assert.equal(unreadBefore.status, 200)
     assert.ok(unreadBefore.data.count >= 1)
 
-    const notifs = await request('GET', '/api/notifications', { token: firstLogin.token })
+    const notifs = await request('GET', '/api/notifications', { token: studentLogin.token })
     assert.ok(notifs.data.length >= 1)
     const targetNotifId = notifs.data[0].id
 
-    const markOne = await request('PUT', `/api/notifications/${targetNotifId}/read`, { token: firstLogin.token })
+    const markOne = await request('PUT', `/api/notifications/${targetNotifId}/read`, { token: studentLogin.token })
     assert.equal(markOne.status, 200)
 
-    const markAll = await request('PUT', '/api/notifications/read-all', { token: firstLogin.token })
+    const markAll = await request('PUT', '/api/notifications/read-all', { token: studentLogin.token })
     assert.equal(markAll.status, 200)
 
-    const unreadAfter = await request('GET', '/api/notifications/unread-count', { token: firstLogin.token })
+    const unreadAfter = await request('GET', '/api/notifications/unread-count', { token: studentLogin.token })
     assert.equal(unreadAfter.data.count, 0)
 
-    const delNotif = await request('DELETE', `/api/notifications/${targetNotifId}`, { token: firstLogin.token })
+    const delNotif = await request('DELETE', `/api/notifications/${targetNotifId}`, { token: studentLogin.token })
     assert.equal(delNotif.status, 200)
 
     // Cleanup
     await request('DELETE', `/api/events/${deadlineEv.data.id}`, { token: admin.token })
     await request('DELETE', `/api/announcements/${expiredAnn.data.id}`, { token: admin.token })
-    await request('DELETE', `/api/students/${newStudent.data.id}`, { token: admin.token })
+  })
+
+  it('7. Enforces no-store cache headers, remember cookie mode, and rejects tampered/expired/logged-out JWTs on /auth/me and /bootstrap', async () => {
+    // Unauthenticated /auth/me and /bootstrap must fail with 401
+    const meUnauth = await request('GET', '/api/auth/me')
+    assert.equal(meUnauth.status, 401)
+    assert.match(meUnauth.headers.get('cache-control') || '', /no-store/)
+
+    const bootUnauth = await request('GET', '/api/bootstrap')
+    assert.equal(bootUnauth.status, 401)
+
+    // Tampered JWT rejected
+    const meTampered = await request('GET', '/api/auth/me', { token: 'invalid.jwt.token' })
+    assert.equal(meTampered.status, 401)
+
+    // Login with remember=false -> session cookie (no Max-Age)
+    const loginRes = await request('POST', '/api/auth/login', {
+      body: { loginId: 'ADM001', password: process.env.ADMIN_PASSWORD, remember: false },
+    })
+    assert.equal(loginRes.status, 200)
+    const setCookie = loginRes.headers.get('set-cookie') || ''
+    assert.ok(setCookie.includes('cc_token='))
+    assert.ok(setCookie.includes('HttpOnly'))
+    assert.ok(!setCookie.includes('Max-Age='))
+
+    // Valid token works on /auth/me
+    const meValid = await request('GET', '/api/auth/me', { token: loginRes.data.token })
+    assert.equal(meValid.status, 200)
+    assert.equal(meValid.data.user.role, 'admin')
+
+    // Logout revokes token and clears cookie
+    const out = await request('POST', '/api/auth/logout', { token: loginRes.data.token })
+    assert.equal(out.status, 200)
+    const outCookie = out.headers.get('set-cookie') || ''
+    assert.ok(outCookie.includes('cc_token=;'))
+
+    const meAfterLogout = await request('GET', '/api/auth/me', { token: loginRes.data.token })
+    assert.equal(meAfterLogout.status, 401)
+  })
+
+  it('8. Enforces role-based account creation, single-use student activation tokens, and forced first-login password changes', async () => {
+    const admin = await loginAs('ADM001', process.env.ADMIN_PASSWORD)
+    const hod = await loginAs('HOD1001', 'Hod@123')
+    const student = await loginAs('731123AD001', 'Student@123')
+
+    // Student cannot create student/teacher/HOD accounts
+    const studentCreateStudent = await request('POST', '/api/students', {
+      token: student.token,
+      body: {
+        name: 'Blocked',
+        registerNo: '731123AD777',
+        departmentId: 'd-aids',
+        year: '1',
+        section: 'A',
+        email: 'blocked@campusconnect.edu',
+        phone: '9876540001',
+      },
+    })
+    assert.equal(studentCreateStudent.status, 403)
+
+    // HOD creates student -> pending status + single-use activation token
+    const hodCreatedStudent = await request('POST', '/api/students', {
+      token: hod.token,
+      body: {
+        name: 'Activated Student',
+        registerNo: '731123AD880',
+        departmentId: 'd-aids',
+        year: '2',
+        section: 'A',
+        email: 'act.ad880@campusconnect.edu',
+        phone: '9876540002',
+      },
+    })
+    assert.equal(hodCreatedStudent.status, 201)
+    assert.equal(hodCreatedStudent.data.accountStatus, 'pending')
+    assert.ok(hodCreatedStudent.data.activationToken)
+    const firstToken = hodCreatedStudent.data.activationToken
+
+    // Raw token is not leaked in GET /students
+    const listStudents = await request('GET', '/api/students', { token: hod.token })
+    const fetchedStudent = listStudents.data.find((s) => s.id === hodCreatedStudent.data.id)
+    assert.equal(fetchedStudent.activationToken, undefined)
+    assert.equal(fetchedStudent.password_hash, undefined)
+
+    // Pending student cannot login before activation
+    const pendingLogin = await request('POST', '/api/auth/login', {
+      body: { loginId: '731123AD880', password: 'StudentOwn@123' },
+    })
+    assert.equal(pendingLogin.status, 403)
+
+    // Reissuing token invalidates previous token
+    const reissued = await request('POST', `/api/students/${hodCreatedStudent.data.id}/activation-token`, { token: hod.token })
+    assert.equal(reissued.status, 200)
+    assert.ok(reissued.data.activationToken && reissued.data.activationToken !== firstToken)
+
+    const oldTokenActivate = await request('POST', '/api/auth/activate-account', {
+      body: { token: firstToken, password: 'StudentOwn@123', confirmPassword: 'StudentOwn@123' },
+    })
+    assert.equal(oldTokenActivate.status, 400)
+
+    // Weak password rejected
+    const weakActivate = await request('POST', '/api/auth/activate-account', {
+      body: { token: reissued.data.activationToken, password: 'weak', confirmPassword: 'weak' },
+    })
+    assert.equal(weakActivate.status, 400)
+
+    // Expired token rejected
+    const db = getDb()
+    db.prepare("UPDATE account_tokens SET expires_at = '2000-01-01T00:00:00.000Z' WHERE user_id = ?").run(hodCreatedStudent.data.id)
+    const expiredActivate = await request('POST', '/api/auth/activate-account', {
+      body: { token: reissued.data.activationToken, password: 'StudentOwn@123', confirmPassword: 'StudentOwn@123' },
+    })
+    assert.equal(expiredActivate.status, 400)
+
+    // Issue fresh token and activate
+    const fresh = await request('POST', `/api/students/${hodCreatedStudent.data.id}/activation-token`, { token: hod.token })
+    const activated = await request('POST', '/api/auth/activate-account', {
+      body: { token: fresh.data.activationToken, password: 'StudentOwn@123', confirmPassword: 'StudentOwn@123' },
+    })
+    assert.equal(activated.status, 200)
+
+    // Reusing token fails
+    const reuseActivate = await request('POST', '/api/auth/activate-account', {
+      body: { token: fresh.data.activationToken, password: 'StudentOwn2@123', confirmPassword: 'StudentOwn2@123' },
+    })
+    assert.equal(reuseActivate.status, 400)
+
+    // Student logs in directly with mustChangePassword=false
+    const activatedLogin = await loginAs('731123AD880', 'StudentOwn@123')
+    assert.equal(activatedLogin.user.mustChangePassword, false)
+    assert.equal(activatedLogin.user.accountStatus, 'active')
+
+    // Student cannot change another user's password via body injection
+    const studentChangePass = await request('POST', '/api/auth/change-password', {
+      token: activatedLogin.token,
+      body: { userId: 'a1', currentPassword: 'StudentOwn@123', newPassword: 'StudentOwn2@123', confirmPassword: 'StudentOwn2@123' },
+    })
+    assert.equal(studentChangePass.status, 200)
+    assert.equal(studentChangePass.data.user.id, activatedLogin.user.id)
+
+    // HOD creates Teacher with temporary initialPassword -> mustChangePassword=true
+    const newTeacher = await request('POST', '/api/teachers', {
+      token: hod.token,
+      body: {
+        name: 'Temp Pass Teacher',
+        employeeId: 'TCH8801',
+        departmentId: 'd-aids',
+        designation: 'Assistant Professor',
+        email: 'tch8801@campusconnect.edu',
+        phone: '9876540003',
+        initialPassword: 'TempTeacher@123',
+        confirmPassword: 'TempTeacher@123',
+      },
+    })
+    assert.equal(newTeacher.status, 201)
+    assert.equal(newTeacher.data.mustChangePassword, true)
+
+    const teacherLogin = await loginAs('TCH8801', 'TempTeacher@123')
+    assert.equal(teacherLogin.user.mustChangePassword, true)
+
+    // Teacher is blocked from /bootstrap until password is changed
+    const blockedBootstrap = await request('GET', '/api/bootstrap', { token: teacherLogin.token })
+    assert.equal(blockedBootstrap.status, 403)
+
+    const teacherChanged = await request('POST', '/api/auth/change-password', {
+      token: teacherLogin.token,
+      body: { currentPassword: 'TempTeacher@123', newPassword: 'TeacherPersonal@123', confirmPassword: 'TeacherPersonal@123' },
+    })
+    assert.equal(teacherChanged.status, 200)
+    assert.equal(teacherChanged.data.user.mustChangePassword, false)
+    assert.ok(teacherChanged.data.token && teacherChanged.data.token !== teacherLogin.token)
+
+    // Old token was revoked on password change; renewed token works
+    const oldTokenCheck = await request('GET', '/api/auth/me', { token: teacherLogin.token })
+    assert.equal(oldTokenCheck.status, 401)
+    const renewedCheck = await request('GET', '/api/bootstrap', { token: teacherChanged.data.token })
+    assert.equal(renewedCheck.status, 200)
+
+    // Only Admin can create HOD (HOD gets 403)
+    const hodCreateHod = await request('POST', '/api/hods', {
+      token: hod.token,
+      body: {
+        name: 'Illegal HOD',
+        employeeId: 'HOD8801',
+        departmentId: 'd-cse',
+        designation: 'Professor & Head',
+        email: 'hod8801@campusconnect.edu',
+        phone: '9876540004',
+        initialPassword: 'TempHod@123',
+        confirmPassword: 'TempHod@123',
+      },
+    })
+    assert.equal(hodCreateHod.status, 403)
+
+    // Admin creates HOD on new temp department -> mustChangePassword=true -> change password -> reset token test
+    const tempDept = await request('POST', '/api/departments', {
+      token: admin.token,
+      body: { code: 'BIO', name: 'Biotechnology', hodId: '' },
+    })
+    assert.equal(tempDept.status, 201)
+
+    const newHod = await request('POST', '/api/hods', {
+      token: admin.token,
+      body: {
+        name: 'Temp Pass HOD',
+        employeeId: 'HOD8802',
+        departmentId: tempDept.data.id,
+        designation: 'Professor & Head',
+        email: 'hod8802@campusconnect.edu',
+        phone: '9876540005',
+        initialPassword: 'TempHod@123',
+        confirmPassword: 'TempHod@123',
+      },
+    })
+    assert.equal(newHod.status, 201)
+    assert.equal(newHod.data.mustChangePassword, true)
+
+    const hodFirstLogin = await loginAs('HOD8802', 'TempHod@123')
+    const hodBlocked = await request('GET', '/api/bootstrap', { token: hodFirstLogin.token })
+    assert.equal(hodBlocked.status, 403)
+
+    const hodChanged = await request('POST', '/api/auth/change-password', {
+      token: hodFirstLogin.token,
+      body: { currentPassword: 'TempHod@123', newPassword: 'HodPersonal@123', confirmPassword: 'HodPersonal@123' },
+    })
+    assert.equal(hodChanged.status, 200)
+    const hodAllowed = await request('GET', '/api/bootstrap', { token: hodChanged.data.token })
+    assert.equal(hodAllowed.status, 200)
+
+    // Admin issues password reset token -> user resets password -> reused reset token rejected
+    const resetIssued = await request('POST', `/api/admin/users/${newHod.data.id}/reset-token`, { token: admin.token })
+    assert.equal(resetIssued.status, 200)
+    const resetDone = await request('POST', '/api/auth/reset-password', {
+      body: { token: resetIssued.data.resetToken, password: 'HodResetPass@123', confirmPassword: 'HodResetPass@123' },
+    })
+    assert.equal(resetDone.status, 200)
+    const resetReuse = await request('POST', '/api/auth/reset-password', {
+      body: { token: resetIssued.data.resetToken, password: 'HodResetPass2@123', confirmPassword: 'HodResetPass2@123' },
+    })
+    assert.equal(resetReuse.status, 400)
+    await loginAs('HOD8802', 'HodResetPass@123')
+
+    // Cleanup
+    await request('DELETE', `/api/hods/${newHod.data.id}`, { token: admin.token })
+    await request('DELETE', `/api/departments/${tempDept.data.id}`, { token: admin.token })
+    await request('DELETE', `/api/teachers/${newTeacher.data.id}`, { token: admin.token })
+    await request('DELETE', `/api/students/${hodCreatedStudent.data.id}`, { token: admin.token })
   })
 })

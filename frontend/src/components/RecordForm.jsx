@@ -35,8 +35,11 @@ export default function RecordForm({ fields, initial, onSubmit, onCancel, submit
     setErrors(found)
     if (Object.keys(found).length) return
     setBusy(true)
-    await onSubmit(clean)
-    setBusy(false)
+    try {
+      await onSubmit(clean)
+    } finally {
+      setBusy(false)
+    }
   }
 
   return (

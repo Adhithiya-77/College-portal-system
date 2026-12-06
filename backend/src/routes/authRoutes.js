@@ -7,6 +7,8 @@ const { getDb } = require('../db/connection')
 const { authenticate, extractToken } = require('../middleware/auth')
 const { validateBody } = require('../middleware/validate')
 const { authLimiter } = require('../middleware/rateLimit')
+const { issueAccountToken, consumeAccountToken } = require('../services/tokenService')
+const { validateStrongPassword } = require('../utils/passwordPolicy')
 const { AppError, asyncHandler } = require('../utils/errors')
 const { serializeUserAuth } = require('../utils/serializers')
 const { uid } = require('../utils/ids')
@@ -18,6 +20,7 @@ const router = express.Router()
 const loginSchema = z.object({
   loginId: z.string().trim().min(1, 'Enter your Login ID.'),
   password: z.string().min(1, 'Enter your password.'),
+  remember: z.boolean().optional().default(false),
 })
 
 const forgotPasswordSchema = z.object({
@@ -26,30 +29,68 @@ const forgotPasswordSchema = z.object({
 
 const changePasswordSchema = z.object({
   currentPassword: z.string().min(1, 'Current password is required.'),
-  newPassword: z.string().min(6, 'New password must be at least 6 characters.'),
+  newPassword: z.string().min(1, 'New password is required.'),
+  confirmPassword: z.string().optional(),
 })
 
-function cookieOptions() {
-  return {
+const activateAccountSchema = z.object({
+  token: z.string().trim().min(1, 'Activation token is required.'),
+  password: z.string().min(1, 'Password is required.'),
+  confirmPassword: z.string().min(1, 'Confirm password is required.'),
+})
+
+const resetPasswordSchema = z.object({
+  token: z.string().trim().min(1, 'Reset token is required.'),
+  password: z.string().min(1, 'New password is required.'),
+  confirmPassword: z.string().min(1, 'Confirm password is required.'),
+})
+
+function cookieOptions(remember = false) {
+  const opts = {
     httpOnly: true,
     sameSite: 'lax',
     secure: env.cookieSecure,
-    maxAge: 8 * 60 * 60 * 1000,
     path: '/',
   }
+  if (remember) {
+    opts.maxAge = 8 * 60 * 60 * 1000
+  }
+  return opts
 }
+
+function signUserToken(userRow, remember = false) {
+  const jti = uid('jti')
+  const token = jwt.sign({ sub: userRow.id, role: userRow.role, jti, rem: Boolean(remember) }, env.jwtSecret, {
+    expiresIn: env.jwtExpiresIn,
+  })
+  return { token, jti }
+}
+
+router.use((_req, res, next) => {
+  res.set('Cache-Control', 'no-store, no-cache, must-revalidate, private')
+  res.set('Pragma', 'no-cache')
+  next()
+})
 
 router.post(
   '/login',
   authLimiter,
   validateBody(loginSchema),
   asyncHandler(async (req, res) => {
-    const { loginId, password } = req.body
+    const { loginId, password, remember } = req.body
     const db = getDb()
 
     const userRow = db.prepare('SELECT * FROM users WHERE login_id = ?').get(loginId.trim())
     if (!userRow) {
       throw new AppError(401, 'Incorrect Login ID or password.')
+    }
+
+    if (userRow.account_status === 'pending' || String(userRow.password_hash || '').startsWith('!')) {
+      throw new AppError(403, 'Account is pending activation. Please activate your account using your activation token.')
+    }
+
+    if (!userRow.active || userRow.account_status === 'inactive') {
+      throw new AppError(403, 'This account is deactivated. Contact the administrator.')
     }
 
     const match = await bcrypt.compare(password, userRow.password_hash)
@@ -66,20 +107,12 @@ router.post(
       throw new AppError(401, 'Incorrect Login ID or password.')
     }
 
-    if (!userRow.active) {
-      throw new AppError(403, 'This account is deactivated. Contact the administrator.')
-    }
-
     const studentRow =
       userRow.role === 'student'
         ? db.prepare('SELECT * FROM students WHERE user_id = ?').get(userRow.id)
         : null
 
-    const jti = uid('jti')
-    const token = jwt.sign({ sub: userRow.id, role: userRow.role, jti }, env.jwtSecret, {
-      expiresIn: env.jwtExpiresIn,
-    })
-
+    const { token } = signUserToken(userRow, remember)
     const user = serializeUserAuth(userRow, studentRow)
 
     recordAudit(db, {
@@ -92,8 +125,99 @@ router.post(
       ipAddress: req.ip,
     })
 
-    res.cookie('cc_token', token, cookieOptions())
+    res.cookie('cc_token', token, cookieOptions(remember))
     res.json({ user, token })
+  }),
+)
+
+router.post(
+  '/activate-account',
+  authLimiter,
+  validateBody(activateAccountSchema),
+  asyncHandler(async (req, res) => {
+    const { token, password, confirmPassword } = req.body
+    validateStrongPassword(password, confirmPassword)
+
+    const db = getDb()
+    const passwordHash = await bcrypt.hash(password, env.bcryptRounds)
+    const now = nowIso()
+
+    let targetUser
+    const tx = db.transaction(() => {
+      const tokenRow = consumeAccountToken(db, { rawToken: token, purpose: 'activation' })
+      targetUser = db.prepare('SELECT * FROM users WHERE id = ?').get(tokenRow.user_id)
+      if (!targetUser) {
+        throw new AppError(404, 'Account associated with this token was not found.')
+      }
+      if (!targetUser.active || targetUser.account_status === 'inactive') {
+        throw new AppError(403, 'This account has been deactivated by the administrator.')
+      }
+
+      db.prepare(`
+        UPDATE users
+        SET password_hash = ?, account_status = 'active', active = 1,
+            account_activated_at = ?, must_change_password = 0, password_changed_at = ?, updated_at = ?
+        WHERE id = ?
+      `).run(passwordHash, now, now, now, targetUser.id)
+
+      recordAudit(db, {
+        actor: { id: targetUser.id, name: targetUser.name, role: targetUser.role },
+        action: 'ACTIVATE_ACCOUNT',
+        entityType: 'user',
+        entityId: targetUser.id,
+        departmentId: targetUser.department_id,
+        summary: `${targetUser.name} activated their account`,
+        ipAddress: req.ip,
+      })
+    })
+    tx()
+
+    res.json({ message: 'Account activated successfully. You can now sign in with your password.' })
+  }),
+)
+
+router.post(
+  '/reset-password',
+  authLimiter,
+  validateBody(resetPasswordSchema),
+  asyncHandler(async (req, res) => {
+    const { token, password, confirmPassword } = req.body
+    validateStrongPassword(password, confirmPassword)
+
+    const db = getDb()
+    const passwordHash = await bcrypt.hash(password, env.bcryptRounds)
+    const now = nowIso()
+
+    const tx = db.transaction(() => {
+      const tokenRow = consumeAccountToken(db, { rawToken: token, purpose: 'password_reset' })
+      const targetUser = db.prepare('SELECT * FROM users WHERE id = ?').get(tokenRow.user_id)
+      if (!targetUser) {
+        throw new AppError(404, 'Account associated with this token was not found.')
+      }
+      if (!targetUser.active || targetUser.account_status === 'inactive') {
+        throw new AppError(403, 'This account is deactivated. Contact the administrator.')
+      }
+
+      db.prepare(`
+        UPDATE users
+        SET password_hash = ?, account_status = 'active', account_activated_at = COALESCE(account_activated_at, ?),
+            must_change_password = 0, password_changed_at = ?, updated_at = ?
+        WHERE id = ?
+      `).run(passwordHash, now, now, now, targetUser.id)
+
+      recordAudit(db, {
+        actor: { id: targetUser.id, name: targetUser.name, role: targetUser.role },
+        action: 'RESET_PASSWORD',
+        entityType: 'user',
+        entityId: targetUser.id,
+        departmentId: targetUser.department_id,
+        summary: `${targetUser.name} reset their password`,
+        ipAddress: req.ip,
+      })
+    })
+    tx()
+
+    res.json({ message: 'Password reset successfully. You can now sign in.' })
   }),
 )
 
@@ -130,7 +254,12 @@ router.post(
       }
     }
 
-    res.clearCookie('cc_token', { path: '/' })
+    res.clearCookie('cc_token', {
+      httpOnly: true,
+      sameSite: 'lax',
+      secure: env.cookieSecure,
+      path: '/',
+    })
     res.json({ message: 'Logged out successfully.' })
   }),
 )
@@ -148,45 +277,75 @@ router.post(
   authenticate,
   validateBody(changePasswordSchema),
   asyncHandler(async (req, res) => {
-    const { currentPassword, newPassword } = req.body
-    const db = getDb()
+    const { currentPassword, newPassword, confirmPassword } = req.body
+    validateStrongPassword(newPassword, confirmPassword)
 
+    const db = getDb()
     const userRow = db.prepare('SELECT * FROM users WHERE id = ?').get(req.user.id)
     const ok = await bcrypt.compare(currentPassword, userRow.password_hash)
     if (!ok) {
       throw new AppError(400, 'Current password is incorrect.')
     }
 
+    const sameAsOld = await bcrypt.compare(newPassword, userRow.password_hash)
+    if (sameAsOld) {
+      throw new AppError(400, 'New password must be different from your current password.')
+    }
+
     const hash = await bcrypt.hash(newPassword, env.bcryptRounds)
     const now = nowIso()
-    db.prepare('UPDATE users SET password_hash = ?, must_change_password = 0, updated_at = ? WHERE id = ?').run(
-      hash,
-      now,
-      req.user.id,
-    )
 
-    db.prepare(`
-      INSERT INTO notifications (
-        id, title, message, notification_type, related_entity_type, related_entity_id,
-        target_type, target_department_id, target_year, target_section, target_role, target_user_id,
-        announcement_id, date, created_at
-      ) VALUES (?, 'Password updated', 'Your account password was changed successfully.', 'account', 'user', ?, 'user', NULL, NULL, NULL, NULL, ?, NULL, ?, ?)
-    `).run(uid('n'), req.user.id, req.user.id, today(), now)
+    const tx = db.transaction(() => {
+      db.prepare('UPDATE users SET password_hash = ?, must_change_password = 0, password_changed_at = ?, updated_at = ? WHERE id = ?').run(
+        hash,
+        now,
+        now,
+        req.user.id,
+      )
 
-    recordAudit(db, {
-      actor: req.user,
-      action: 'CHANGE_PASSWORD',
-      entityType: 'user',
-      entityId: req.user.id,
-      departmentId: req.user.departmentId || null,
-      summary: `${req.user.name} changed their password`,
-      ipAddress: req.ip,
+      // Revoke the previous token jti and renew session cleanly.
+      if (req.tokenPayload?.jti) {
+        db.prepare(
+          'INSERT OR IGNORE INTO revoked_tokens (jti, user_id, expires_at, revoked_at) VALUES (?, ?, ?, ?)',
+        ).run(
+          req.tokenPayload.jti,
+          req.user.id,
+          req.tokenPayload.exp || Math.floor(Date.now() / 1000) + 86400,
+          now,
+        )
+      }
+
+      db.prepare(`
+        INSERT INTO notifications (
+          id, title, message, notification_type, related_entity_type, related_entity_id,
+          target_type, target_department_id, target_year, target_section, target_role, target_user_id,
+          announcement_id, date, created_at
+        ) VALUES (?, 'Password updated', 'Your account password was changed successfully.', 'account', 'user', ?, 'user', NULL, NULL, NULL, NULL, ?, NULL, ?, ?)
+      `).run(uid('n'), req.user.id, req.user.id, today(), now)
+
+      recordAudit(db, {
+        actor: req.user,
+        action: 'CHANGE_PASSWORD',
+        entityType: 'user',
+        entityId: req.user.id,
+        departmentId: req.user.departmentId || null,
+        summary: `${req.user.name} changed their password`,
+        ipAddress: req.ip,
+      })
     })
+    tx()
 
     const updatedRow = db.prepare('SELECT * FROM users WHERE id = ?').get(req.user.id)
     const studentRow =
       updatedRow.role === 'student' ? db.prepare('SELECT * FROM students WHERE user_id = ?').get(updatedRow.id) : null
-    res.json({ message: 'Password updated successfully.', user: serializeUserAuth(updatedRow, studentRow) })
+    const { token: freshToken } = signUserToken(updatedRow, Boolean(req.tokenPayload?.rem))
+
+    res.cookie('cc_token', freshToken, cookieOptions(Boolean(req.tokenPayload?.rem)))
+    res.json({
+      message: 'Password updated successfully.',
+      user: serializeUserAuth(updatedRow, studentRow),
+      token: freshToken,
+    })
   }),
 )
 
@@ -197,18 +356,22 @@ router.post(
   asyncHandler(async (req, res) => {
     const { loginId } = req.body
     const db = getDb()
-    const targetUser = db.prepare('SELECT id, login_id, name, role, department_id FROM users WHERE login_id = ?').get(loginId.trim())
+    const targetUser = db
+      .prepare('SELECT id, login_id, name, role, department_id, active, account_status FROM users WHERE login_id = ?')
+      .get(loginId.trim())
 
-    if (targetUser) {
+    if (targetUser && targetUser.active && targetUser.account_status === 'active') {
       db.prepare(`
         INSERT INTO notifications (
-          id, title, message, target_type, target_department_id, target_year,
-          target_section, target_role, target_user_id, announcement_id, date, created_at
-        ) VALUES (?, ?, ?, 'role', NULL, NULL, NULL, 'admin', NULL, NULL, ?, ?)
+          id, title, message, notification_type, related_entity_type, related_entity_id,
+          target_type, target_department_id, target_year, target_section, target_role, target_user_id,
+          announcement_id, date, created_at
+        ) VALUES (?, ?, ?, 'account', 'user', ?, 'role', NULL, NULL, NULL, 'admin', NULL, NULL, ?, ?)
       `).run(
         uid('n'),
         'Password reset request',
         `Reset requested for Login ID ${targetUser.login_id} (${targetUser.name}).`,
+        targetUser.id,
         today(),
         nowIso(),
       )

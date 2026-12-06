@@ -1,6 +1,13 @@
+import { useState } from 'react'
+import { Eye, EyeOff } from 'lucide-react'
+
 export default function FormInput({ label, name, type = 'text', value, onChange, options, error, hint, wide, ...rest }) {
+  const [show, setShow] = useState(false)
   const id = `f-${name}`
+  const isPassword = type === 'password'
+  const inputType = isPassword ? (show ? 'text' : 'password') : type
   const common = { id, name, value, 'aria-invalid': !!error, onChange: (e) => onChange(name, e.target.value), ...rest }
+
   let control
   if (type === 'select') {
     control = (
@@ -9,8 +16,20 @@ export default function FormInput({ label, name, type = 'text', value, onChange,
         {options.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
       </select>
     )
-  } else if (type === 'textarea') control = <textarea rows={4} {...common} />
-  else control = <input type={type} {...common} />
+  } else if (type === 'textarea') {
+    control = <textarea rows={4} {...common} />
+  } else if (isPassword) {
+    control = (
+      <div className="input-icon">
+        <input type={inputType} autoComplete="new-password" {...common} />
+        <button type="button" onClick={() => setShow((s) => !s)} aria-label={show ? 'Hide password' : 'Show password'}>
+          {show ? <EyeOff size={17} /> : <Eye size={17} />}
+        </button>
+      </div>
+    )
+  } else {
+    control = <input type={type} {...common} />
+  }
 
   return (
     <div className={`field ${wide || type === 'textarea' ? 'wide' : ''}`}>
