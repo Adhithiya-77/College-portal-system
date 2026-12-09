@@ -620,19 +620,19 @@ describe('CampusConnect Backend API & Security Suite', () => {
     })
     assert.equal(hodCreateHod.status, 403)
 
-    // Admin creates HOD on new temp department -> mustChangePassword=true -> change password -> reset token test
+    // HOD and department are created independently, then linked through the admin assignment endpoint.
     const tempDept = await request('POST', '/api/departments', {
       token: admin.token,
-      body: { code: 'BIO', name: 'Biotechnology', hodId: '' },
+      body: { code: 'BIO', name: 'Biotechnology' },
     })
     assert.equal(tempDept.status, 201)
+    assert.equal(tempDept.data.hodId, '')
 
     const newHod = await request('POST', '/api/hods', {
       token: admin.token,
       body: {
         name: 'Temp Pass HOD',
         employeeId: 'HOD8802',
-        departmentId: tempDept.data.id,
         designation: 'Professor & Head',
         email: 'hod8802@campusconnect.edu',
         phone: '9876540005',
@@ -641,7 +641,40 @@ describe('CampusConnect Backend API & Security Suite', () => {
       },
     })
     assert.equal(newHod.status, 201)
+    assert.equal(newHod.data.departmentId, '')
     assert.equal(newHod.data.mustChangePassword, true)
+
+    const assigned = await request('PUT', `/api/departments/${tempDept.data.id}/hod`, { token: admin.token, body: { hodId: newHod.data.id } })
+    assert.equal(assigned.status, 200)
+    assert.equal(assigned.data.hodId, newHod.data.id)
+    assert.equal(assigned.data.hod.id, newHod.data.id)
+    const assignedProfile = await request('GET', `/api/hods/${newHod.data.id}`, { token: admin.token })
+    assert.equal(assignedProfile.data.departmentId, tempDept.data.id)
+    const storedAssignment = db.prepare('SELECT d.hod_id, u.department_id FROM departments d JOIN users u ON u.id = d.hod_id WHERE d.id = ?').get(tempDept.data.id)
+    assert.deepEqual(storedAssignment, { hod_id: newHod.data.id, department_id: tempDept.data.id })
+    const replacementHod = await request('POST', '/api/hods', {
+      token: admin.token,
+      body: {
+        name: 'Replacement HOD', employeeId: 'HOD8803', designation: 'Professor & Head',
+        email: 'hod8803@campusconnect.edu', phone: '9876540006', initialPassword: 'TempHod@123', confirmPassword: 'TempHod@123',
+      },
+    })
+    assert.equal(replacementHod.status, 201)
+    const replacementWithoutRemoval = await request('PUT', `/api/departments/${tempDept.data.id}/hod`, { token: admin.token, body: { hodId: replacementHod.data.id } })
+    assert.equal(replacementWithoutRemoval.status, 409)
+    const removedForReplacement = await request('PUT', `/api/departments/${tempDept.data.id}/hod`, { token: admin.token, body: { hodId: null } })
+    assert.equal(removedForReplacement.status, 200)
+    const replaced = await request('PUT', `/api/departments/${tempDept.data.id}/hod`, { token: admin.token, body: { hodId: replacementHod.data.id } })
+    assert.equal(replaced.status, 200)
+    assert.equal(replaced.data.hodId, replacementHod.data.id)
+    assert.equal((await request('GET', `/api/hods/${newHod.data.id}`, { token: admin.token })).data.departmentId, '')
+    assert.equal((await request('GET', `/api/hods/${replacementHod.data.id}`, { token: admin.token })).data.departmentId, tempDept.data.id)
+    const duplicateAssignment = await request('PUT', '/api/departments/d-cse/hod', { token: admin.token, body: { hodId: newHod.data.id } })
+    assert.equal(duplicateAssignment.status, 409)
+    const nonHodAssignment = await request('PUT', `/api/departments/${tempDept.data.id}/hod`, { token: admin.token, body: { hodId: 's1' } })
+    assert.equal(nonHodAssignment.status, 400)
+    const nonAdminAssignment = await request('PUT', `/api/departments/${tempDept.data.id}/hod`, { token: hod.token, body: { hodId: null } })
+    assert.equal(nonAdminAssignment.status, 403)
 
     const hodFirstLogin = await loginAs('HOD8802', 'TempHod@123')
     const hodBlocked = await request('GET', '/api/bootstrap', { token: hodFirstLogin.token })
@@ -654,6 +687,15 @@ describe('CampusConnect Backend API & Security Suite', () => {
     assert.equal(hodChanged.status, 200)
     const hodAllowed = await request('GET', '/api/bootstrap', { token: hodChanged.data.token })
     assert.equal(hodAllowed.status, 200)
+
+    const unassigned = await request('PUT', `/api/departments/${tempDept.data.id}/hod`, { token: admin.token, body: { hodId: null } })
+    assert.equal(unassigned.status, 200)
+    assert.equal(unassigned.data.hodId, '')
+    const unassignedProfile = await request('GET', `/api/hods/${replacementHod.data.id}`, { token: admin.token })
+    assert.equal(unassignedProfile.data.departmentId, '')
+    const reassigned = await request('PUT', `/api/departments/${tempDept.data.id}/hod`, { token: admin.token, body: { hodId: replacementHod.data.id } })
+    assert.equal(reassigned.status, 200)
+    assert.equal(reassigned.data.hodId, replacementHod.data.id)
 
     // Admin issues password reset token -> user resets password -> reused reset token rejected
     const resetIssued = await request('POST', `/api/admin/users/${newHod.data.id}/reset-token`, { token: admin.token })
@@ -670,8 +712,157 @@ describe('CampusConnect Backend API & Security Suite', () => {
 
     // Cleanup
     await request('DELETE', `/api/hods/${newHod.data.id}`, { token: admin.token })
+    await request('DELETE', `/api/hods/${replacementHod.data.id}`, { token: admin.token })
     await request('DELETE', `/api/departments/${tempDept.data.id}`, { token: admin.token })
     await request('DELETE', `/api/teachers/${newTeacher.data.id}`, { token: admin.token })
     await request('DELETE', `/api/students/${hodCreatedStudent.data.id}`, { token: admin.token })
+  })
+
+  it('9. Supports independent HOD creation and atomic HOD selection/assignment during department creation and editing', async () => {
+    const admin = await loginAs('ADM001', process.env.ADMIN_PASSWORD)
+
+    // 1. Create HOD A and HOD B without departments
+    const hodA = await request('POST', '/api/hods', {
+      token: admin.token,
+      body: {
+        name: 'HOD Alpha',
+        employeeId: 'HOD9001',
+        designation: 'Professor & Head',
+        email: 'hoda@campusconnect.edu',
+        phone: '9876549001',
+        initialPassword: 'TempHodA@123',
+        confirmPassword: 'TempHodA@123',
+      },
+    })
+    assert.equal(hodA.status, 201)
+    assert.equal(hodA.data.departmentId, '')
+
+    const hodB = await request('POST', '/api/hods', {
+      token: admin.token,
+      body: {
+        name: 'HOD Beta',
+        employeeId: 'HOD9002',
+        designation: 'Professor & Head',
+        email: 'hodb@campusconnect.edu',
+        phone: '9876549002',
+        initialPassword: 'TempHodB@123',
+        confirmPassword: 'TempHodB@123',
+      },
+    })
+    assert.equal(hodB.status, 201)
+    assert.equal(hodB.data.departmentId, '')
+
+    // 2. Both eligible HODs appear in eligible list
+    const eligibleBefore = await request('GET', '/api/hods?eligibleFor=', { token: admin.token })
+    assert.equal(eligibleBefore.status, 200)
+    assert.ok(eligibleBefore.data.some((h) => h.id === hodA.data.id))
+    assert.ok(eligibleBefore.data.some((h) => h.id === hodB.data.id))
+
+    // 3. Create Department A with HOD A -> atomic creation + assignment
+    const deptA = await request('POST', '/api/departments', {
+      token: admin.token,
+      body: { code: 'DEPT-A', name: 'Department Alpha', description: 'Alpha dept', hodId: hodA.data.id },
+    })
+    assert.equal(deptA.status, 201)
+    assert.equal(deptA.data.hodId, hodA.data.id)
+    assert.equal(deptA.data.hod?.id, hodA.data.id)
+
+    // 4. HOD A no longer appears in eligible list; HOD B still appears
+    const eligibleAfterA = await request('GET', '/api/hods?eligibleFor=', { token: admin.token })
+    assert.ok(!eligibleAfterA.data.some((h) => h.id === hodA.data.id))
+    assert.ok(eligibleAfterA.data.some((h) => h.id === hodB.data.id))
+
+    // 5. Reject assigning already-assigned HOD A to a new Department X and roll back creation
+    const deptX = await request('POST', '/api/departments', {
+      token: admin.token,
+      body: { code: 'DEPT-X', name: 'Department Rollback', hodId: hodA.data.id },
+    })
+    assert.equal(deptX.status, 409)
+    const allDeptsAfterFail = await request('GET', '/api/departments', { token: admin.token })
+    assert.ok(!allDeptsAfterFail.data.some((d) => d.code === 'DEPT-X'))
+
+    // 6. Reject non-HOD (teacher t1, student s1) and inactive HOD
+    const nonHodTeacher = await request('POST', '/api/departments', {
+      token: admin.token,
+      body: { code: 'DEPT-T', name: 'Bad Teacher Dept', hodId: 't1' },
+    })
+    assert.equal(nonHodTeacher.status, 400)
+
+    const nonHodStudent = await request('POST', '/api/departments', {
+      token: admin.token,
+      body: { code: 'DEPT-S', name: 'Bad Student Dept', hodId: 's1' },
+    })
+    assert.equal(nonHodStudent.status, 400)
+
+    await request('PATCH', `/api/users/${hodB.data.id}`, { token: admin.token, body: { active: false } })
+    const inactiveHodAssign = await request('POST', '/api/departments', {
+      token: admin.token,
+      body: { code: 'DEPT-I', name: 'Inactive HOD Dept', hodId: hodB.data.id },
+    })
+    assert.equal(inactiveHodAssign.status, 400)
+    await request('PATCH', `/api/users/${hodB.data.id}`, { token: admin.token, body: { active: true } })
+
+    // 7. Create Department B with HOD B
+    const deptB = await request('POST', '/api/departments', {
+      token: admin.token,
+      body: { code: 'DEPT-B', name: 'Department Beta', hodId: hodB.data.id },
+    })
+    assert.equal(deptB.status, 201)
+    assert.equal(deptB.data.hodId, hodB.data.id)
+
+    // 8. Create Department C without HOD
+    const deptC = await request('POST', '/api/departments', {
+      token: admin.token,
+      body: { code: 'DEPT-C', name: 'Department Gamma', hodId: null },
+    })
+    assert.equal(deptC.status, 201)
+    assert.equal(deptC.data.hodId, '')
+
+    // 9. Replace HOD A on Department A with a new HOD C -> HOD A becomes eligible again -> assign HOD A to Department C -> remove HOD from Department C
+    const hodC = await request('POST', '/api/hods', {
+      token: admin.token,
+      body: {
+        name: 'HOD Gamma',
+        employeeId: 'HOD9003',
+        designation: 'Professor & Head',
+        email: 'hodc@campusconnect.edu',
+        phone: '9876549003',
+        initialPassword: 'TempHodC@123',
+        confirmPassword: 'TempHodC@123',
+      },
+    })
+    assert.equal(hodC.status, 201)
+
+    const replacedA = await request('PUT', `/api/departments/${deptA.data.id}`, {
+      token: admin.token,
+      body: { code: 'DEPT-A', name: 'Department Alpha', hodId: hodC.data.id },
+    })
+    assert.equal(replacedA.status, 200)
+    assert.equal(replacedA.data.hodId, hodC.data.id)
+
+    const eligibleAfterReplace = await request('GET', '/api/hods?eligibleFor=', { token: admin.token })
+    assert.ok(eligibleAfterReplace.data.some((h) => h.id === hodA.data.id))
+
+    const assignC = await request('PUT', `/api/departments/${deptC.data.id}`, {
+      token: admin.token,
+      body: { code: 'DEPT-C', name: 'Department Gamma', hodId: hodA.data.id },
+    })
+    assert.equal(assignC.status, 200)
+    assert.equal(assignC.data.hodId, hodA.data.id)
+
+    const removeC = await request('PUT', `/api/departments/${deptC.data.id}`, {
+      token: admin.token,
+      body: { code: 'DEPT-C', name: 'Department Gamma', hodId: null },
+    })
+    assert.equal(removeC.status, 200)
+    assert.equal(removeC.data.hodId, '')
+
+    // Cleanup
+    await request('DELETE', `/api/departments/${deptA.data.id}`, { token: admin.token })
+    await request('DELETE', `/api/departments/${deptB.data.id}`, { token: admin.token })
+    await request('DELETE', `/api/departments/${deptC.data.id}`, { token: admin.token })
+    await request('DELETE', `/api/hods/${hodA.data.id}`, { token: admin.token })
+    await request('DELETE', `/api/hods/${hodB.data.id}`, { token: admin.token })
+    await request('DELETE', `/api/hods/${hodC.data.id}`, { token: admin.token })
   })
 })

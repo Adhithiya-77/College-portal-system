@@ -19,7 +19,7 @@ const hodBaseSchema = z.object({
     .string()
     .trim()
     .regex(/^[A-Za-z0-9-]{3,20}$/, 'Use 3–20 letters, numbers or hyphens for Employee ID.'),
-  departmentId: z.string().trim().optional().default(''),
+  departmentId: z.string().trim().optional(),
   designation: z.string().trim().min(1, 'Designation is required.').max(100),
   email: z.string().trim().email('Enter a valid email address.'),
   phone: z.string().trim().regex(/^[0-9]{10,15}$/, 'Enter a valid 10–15 digit phone number.'),
@@ -27,7 +27,6 @@ const hodBaseSchema = z.object({
 })
 
 const createHodSchema = hodBaseSchema.extend({
-  departmentId: z.string().trim().min(1, 'Department is required for an HOD.'),
   initialPassword: z.string().optional(),
   password: z.string().optional(),
   confirmPassword: z.string().optional(),
@@ -43,6 +42,31 @@ router.get(
     if (req.user.role === 'hod') {
       const own = db.prepare("SELECT * FROM users WHERE role = 'hod' AND id = ?").get(req.user.id)
       return res.json(own ? [serializeHod(own)] : [])
+    }
+    if (req.query.unassigned === 'true' || req.query.eligibleFor !== undefined) {
+      const deptId = req.query.eligibleFor ? String(req.query.eligibleFor).trim() : null
+      const rows = deptId
+        ? db
+            .prepare(`
+              SELECT * FROM users
+              WHERE role = 'hod'
+                AND active = 1
+                AND account_status != 'inactive'
+                AND (department_id IS NULL OR department_id = ?)
+              ORDER BY name ASC
+            `)
+            .all(deptId)
+        : db
+            .prepare(`
+              SELECT * FROM users
+              WHERE role = 'hod'
+                AND active = 1
+                AND account_status != 'inactive'
+                AND department_id IS NULL
+              ORDER BY name ASC
+            `)
+            .all()
+      return res.json(rows.map(serializeHod))
     }
     const rows = db.prepare("SELECT * FROM users WHERE role = 'hod' ORDER BY created_at DESC, name ASC").all()
     res.json(rows.map(serializeHod))
@@ -74,7 +98,6 @@ router.post(
     const rawInitialPassword = data.initialPassword ?? data.password
     validateStrongPassword(rawInitialPassword, data.confirmPassword)
 
-    assertDepartmentExists(db, data.departmentId)
     assertUniqueLoginId(db, data.employeeId)
     const passwordHash = await hashInitialPassword(rawInitialPassword)
     const id = uid('h')
@@ -88,10 +111,6 @@ router.post(
           active, account_status, account_activated_at, must_change_password, created_at, updated_at
         ) VALUES (?, ?, ?, 'hod', ?, ?, ?, NULL, ?, ?, 'active', ?, 1, ?, ?)
       `).run(id, data.employeeId, passwordHash, data.name, data.email, data.phone, data.designation, data.active === false ? 0 : 1, now, createdDate, now)
-
-      if (data.departmentId) {
-        assignHodToDepartment(db, id, data.departmentId)
-      }
 
       recordAudit(db, {
         actor: req.user,
@@ -140,14 +159,17 @@ router.put(
         req.params.id,
       )
 
-      assignHodToDepartment(db, req.params.id, data.departmentId)
+      if (data.departmentId !== undefined) {
+        assertDepartmentExists(db, data.departmentId)
+        assignHodToDepartment(db, req.params.id, data.departmentId)
+      }
 
       recordAudit(db, {
         actor: req.user,
         action: 'UPDATE',
         entityType: 'hod',
         entityId: req.params.id,
-        departmentId: data.departmentId || null,
+        departmentId: data.departmentId === undefined ? existing.department_id : data.departmentId || null,
         summary: `${req.user.name} updated "${data.name}"`,
         ipAddress: req.ip,
       })

@@ -37,15 +37,14 @@ export default function PeopleManager({ type }) {
   const fields = [
     { name: 'name', label: 'Name' },
     { name: cfg.idKey, label: cfg.idLabel, validate: (v) => !/^[A-Za-z0-9-]{3,20}$/.test(v) && 'Use 3–20 letters, numbers or hyphens.' },
-    {
+    ...(type !== 'hods' ? [{
       name: 'departmentId',
       label: 'Department',
       type: 'select',
       options: deptOptions(db),
       disabled: !isAdmin,
       required: true,
-      hint: type === 'hods' ? 'Choosing a department replaces its current HOD.' : undefined,
-    },
+    }] : []),
     ...(isStudent
       ? [{ name: 'year', label: 'Year', type: 'select', options: YEARS }, { name: 'section', label: 'Section', type: 'select', options: sections }]
       : [{ name: 'designation', label: 'Designation' }]),

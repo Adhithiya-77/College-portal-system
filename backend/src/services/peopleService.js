@@ -24,21 +24,37 @@ function assertDepartmentExists(db, departmentId) {
 
 function assignHodToDepartment(db, hodId, newDepartmentId) {
   const now = nowIso()
-  // Release any department previously headed by this HOD
-  db.prepare('UPDATE departments SET hod_id = NULL, updated_at = ? WHERE hod_id = ?').run(now, hodId)
+  // This helper may also be called from HOD management outside an existing
+  // transaction, so it owns the transaction that updates both sides.
+  const update = db.transaction(() => {
+    const target = newDepartmentId ? assertDepartmentExists(db, newDepartmentId) : null
+    if (newDepartmentId && !target) throw new AppError(404, 'Department not found.')
+    const user = db.prepare('SELECT id, role, department_id, active, account_status FROM users WHERE id = ?').get(hodId)
+    if (!user) throw new AppError(404, 'Selected HOD account was not found.')
+    if (user.role !== 'hod') throw new AppError(400, 'Selected account does not have the HOD role.')
+    const hod = user
+    if (newDepartmentId && (!hod.active || hod.account_status === 'inactive')) {
+      throw new AppError(400, 'Inactive HOD accounts cannot be assigned.')
+    }
 
-  if (newDepartmentId) {
-    assertDepartmentExists(db, newDepartmentId)
-    // Release any previous HOD of the target department
-    db.prepare("UPDATE users SET department_id = NULL, updated_at = ? WHERE role = 'hod' AND department_id = ? AND id != ?").run(
-      now,
-      newDepartmentId,
-      hodId,
-    )
-    db.prepare('UPDATE departments SET hod_id = ?, updated_at = ? WHERE id = ?').run(hodId, now, newDepartmentId)
-  }
+    if (newDepartmentId) {
+      const linkedDepartment = db.prepare('SELECT id, hod_id FROM departments WHERE hod_id = ?').get(hodId)
+      const currentDepartmentId = linkedDepartment?.id || hod.department_id
+      if (currentDepartmentId && currentDepartmentId !== newDepartmentId) {
+        throw new AppError(409, 'This HOD is already assigned to another department. Remove that assignment first.')
+      }
+      if (target.hod_id && target.hod_id !== hodId) {
+        throw new AppError(409, 'This department already has another HOD. Remove that assignment first.')
+      }
+      db.prepare('UPDATE departments SET hod_id = ?, updated_at = ? WHERE id = ?').run(hodId, now, newDepartmentId)
+      db.prepare('UPDATE users SET department_id = ?, updated_at = ? WHERE id = ?').run(newDepartmentId, now, hodId)
+      return
+    }
 
-  db.prepare('UPDATE users SET department_id = ?, updated_at = ? WHERE id = ?').run(newDepartmentId || null, now, hodId)
+    db.prepare('UPDATE departments SET hod_id = NULL, updated_at = ? WHERE hod_id = ?').run(now, hodId)
+    db.prepare("UPDATE users SET department_id = NULL, updated_at = ? WHERE id = ? AND role = 'hod'").run(now, hodId)
+  })
+  update()
 }
 
 async function hashInitialPassword(rawPassword) {

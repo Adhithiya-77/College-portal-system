@@ -41,9 +41,18 @@ export async function removeRecord(collection, id) {
   return fetchAll()
 }
 
-export async function saveDepartment(record, hodId) {
-  const body = { ...record, hodId }
-  await (record.id ? api.put(`/departments/${record.id}`, body) : api.post('/departments', body))
+export async function saveDepartment(record) {
+  await (record.id ? api.put(`/departments/${record.id}`, record) : api.post('/departments', record))
+  return fetchAll()
+}
+
+export async function fetchEligibleHods(departmentId = '') {
+  const { data } = await api.get('/hods', { params: { eligibleFor: departmentId || '' } })
+  return data
+}
+
+export async function assignDepartmentHod(departmentId, hodId) {
+  await api.put(`/departments/${departmentId}/hod`, { hodId })
   return fetchAll()
 }
 

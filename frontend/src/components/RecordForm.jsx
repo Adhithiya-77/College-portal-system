@@ -45,7 +45,7 @@ export default function RecordForm({ fields, initial, onSubmit, onCancel, submit
   return (
     <form className="form-grid" onSubmit={submit} noValidate>
       {shown.map((f) => (
-        <FormInput key={f.name} name={f.name} label={f.label} type={f.type} options={f.options} wide={f.wide} hint={f.hint}
+        <FormInput key={f.name} name={f.name} label={f.label} type={f.type} options={f.options} emptyLabel={f.emptyLabel} wide={f.wide} hint={f.hint}
           disabled={f.disabled} value={values[f.name]} error={errors[f.name]} onChange={change} />
       ))}
       <div className="form-actions wide">

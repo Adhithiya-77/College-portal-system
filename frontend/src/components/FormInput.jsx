@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { Eye, EyeOff } from 'lucide-react'
 
-export default function FormInput({ label, name, type = 'text', value, onChange, options, error, hint, wide, ...rest }) {
+export default function FormInput({ label, name, type = 'text', value, onChange, options, emptyLabel = 'Select…', error, hint, wide, ...rest }) {
   const [show, setShow] = useState(false)
   const id = `f-${name}`
   const isPassword = type === 'password'
@@ -12,7 +12,7 @@ export default function FormInput({ label, name, type = 'text', value, onChange,
   if (type === 'select') {
     control = (
       <select {...common}>
-        <option value="">Select…</option>
+        <option value="">{emptyLabel}</option>
         {options.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
       </select>
     )
