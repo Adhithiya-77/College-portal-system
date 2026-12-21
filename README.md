@@ -1,324 +1,212 @@
-<div align="center">
+﻿# CampusConnect
 
-<img src="assets/banner.svg" alt="CampusConnect banner" width="100%"/>
+<img src="assets/banner.svg" alt="CampusConnect" width="100%" />
 
-<img src="assets/typing.svg" alt="CampusConnect taglines" width="700"/>
+CampusConnect is a college management and communication portal for students, teachers, Heads of Department (HODs), and administrators. It brings role-aware dashboards, account management, announcements, clubs, events, and notifications into one web application.
 
-<br/>
+## Project overview
 
-![React](https://img.shields.io/badge/Frontend-React%20%2B%20Vite-61DAFB?style=for-the-badge)
-![Node](https://img.shields.io/badge/Backend-Node.js%20%2B%20Express-339933?style=for-the-badge)
-![SQLite](https://img.shields.io/badge/Database-SQLite-003B57?style=for-the-badge)
-![JWT](https://img.shields.io/badge/Auth-JWT%20%2B%20bcrypt-F59E0B?style=for-the-badge)
-![Status](https://img.shields.io/badge/Status-Active%20Development-22C55E?style=for-the-badge)
+The application uses a React frontend and an Express API backed by SQLite. All four roles use a common login flow. API authorization enforces role and department scope.
 
-**[📖 About](#-about) · [👥 Roles](#-roles--permissions) · [✨ Features](#-features) · [🧰 Tech Stack](#-tech-stack) · [🚀 Setup](#-getting-started) · [🧪 Tests](#-testing) · [🔮 Roadmap](#-roadmap)**
+## Technology stack
 
-</div>
+| Area | Technologies |
+| --- | --- |
+| Frontend | React, Vite, JavaScript, React Router, Axios, Chart.js |
+| Backend | Node.js, Express |
+| Database | SQLite through better-sqlite3 |
+| Authentication and security | JWT, bcrypt, cookie-parser, Zod, Helmet, express-rate-limit |
+| Development | npm workspaces, concurrently, Node watch mode, Node test runner |
 
-<img src="assets/divider.svg" width="100%" alt=""/>
-
-## 📖 About
-
-**CampusConnect** is a full-stack college management and communication portal that connects **students, teachers, HODs and administrators** on one secure platform.
-
-It replaces scattered notice boards, group chats and manual paperwork with role-based dashboards for announcements, clubs, events, notifications and user management, with permissions enforced on the backend, down to the department level.
-
-> 🎯 **Goal:** reduce administrative effort, improve communication and make college information easy to reach for everyone.
-
-<img src="assets/divider.svg" width="100%" alt=""/>
-
-## 🎬 How It Works
-
-```mermaid
-flowchart LR
-    A[🔑 Login] --> B{Role detected}
-    B -->|🎒| S[Student Dashboard]
-    B -->|👩‍🏫| T[Teacher Dashboard]
-    B -->|🧑‍💼| H[HOD Dashboard]
-    B -->|🛡️| D[Admin Dashboard]
-    S & T & H & D --> E[📢 Announcements]
-    S & T & H & D --> F[🎭 Clubs]
-    S & T & H & D --> G[🎉 Events]
-    S & T & H & D --> N[🔔 Notifications]
-```
-
-<img src="assets/divider.svg" width="100%" alt=""/>
-
-## 👥 Roles & Permissions
-
-| Feature | 🎒 Student | 👩‍🏫 Teacher | 🧑‍💼 HOD | 🛡️ Admin |
-|---|:---:|:---:|:---:|:---:|
-| View own profile | ✅ | ✅ | ✅ | ✅ |
-| Manage students | ❌ | 🏢 Own dept | 🏢 Own dept | 🌐 All |
-| Manage teachers | ❌ | ❌ | 🏢 Own dept | 🌐 All |
-| Manage HODs | ❌ | ❌ | ❌ | 🌐 All |
-| Manage departments | ❌ | ❌ | ❌ | 🌐 All |
-| View announcements | 👀 Relevant | 👀 Relevant | 🏢 Department | 🌐 All |
-| Manage announcements | ❌ | ☑️ Authorized | 🏢 Department | 🌐 All |
-| Join clubs | ✅ | ☑️ Authorized | 🏢 Department | 🌐 All |
-| Register for events | ✅ | ☑️ Authorized | 🏢 Department | 🌐 All |
-| View notifications | 👤 Own | 👤 Own | 👤 Own | 👤 Own |
-
-> 🔒 Every sensitive permission is verified by the backend, not just hidden in the UI.
-
-<img src="assets/divider.svg" width="100%" alt=""/>
-
-## ✨ Features
-
-<details open>
-<summary><b>🔐 Authentication & Security</b></summary>
-<br/>
-
-- 🚪 One login page for all four roles, with automatic role detection
-- 🔑 JWT sessions with session validation and protected routes
-- 🧂 bcrypt password hashing and password complexity rules
-- 🚫 Logout token revocation and HTTP-only cookie support
-- 🆕 Forced password change for first-time Teacher and HOD accounts
-- 📝 Audit logging of administrative activity
-- 🛡️ Zod validation, Helmet headers, CORS limits, rate limiting, parameterized SQL, centralized error handling
-
-</details>
-
-<details open>
-<summary><b>🎒 Student Management</b></summary>
-<br/>
-
-- ➕ Create, update, deactivate and manage student accounts
-- 🔎 Search and filter student records
-- 🏢 Department-based access restrictions
-- 📧 Account activation through single-use, expiring tokens
-- 🔐 Students set their own initial password
-- 👤 Personal profile and password management
-
-</details>
-
-<details open>
-<summary><b>👩‍🏫 Teacher & 🧑‍💼 HOD Management</b></summary>
-<br/>
-
-- ➕ HODs and Admins create teacher accounts; Admins create HOD accounts
-- 🏷️ Employee and department information, with HODs assigned to departments
-- 🔑 Temporary initial passwords with mandatory first-login change
-- 👥 HODs manage their department's students, teachers, announcements, clubs and events
-- 📊 Department-level dashboards
-
-</details>
-
-<details open>
-<summary><b>🛡️ Admin & Department Management</b></summary>
-<br/>
-
-- 🌐 College-wide user management for students, teachers and HODs
-- 🏛️ Create and manage departments
-- 🔄 Activate and deactivate accounts
-- 📈 System-wide dashboard statistics
-- 🧾 Activity and audit log access
-
-</details>
-
-<details open>
-<summary><b>📢 Announcements</b></summary>
-<br/>
-
-- ✍️ Create, update and delete announcements
-- 🌐 College-wide or 🏢 department-specific
-- 🎯 Year and section targeting
-- 👀 Role-based visibility
-- ⏰ Priority levels and expiry dates
-
-</details>
-
-<details open>
-<summary><b>🎭 Clubs</b></summary>
-<br/>
-
-- 🏗️ Create and manage college-wide or department clubs
-- 🙋 Join and leave clubs
-- 🚫 Duplicate membership prevention
-- 👥 Club details and member lists
-
-</details>
-
-<details open>
-<summary><b>🎉 Events</b></summary>
-<br/>
-
-- 📅 Create and manage events, organized by department
-- 📝 Event registration with deadline enforcement
-- 👥 Participant capacity limits
-- ❎ Registration cancellation
-- ⏳ Upcoming and completed event views
-
-</details>
-
-<details open>
-<summary><b>🔔 Notifications</b></summary>
-<br/>
-
-- 📬 User-specific alerts for announcements, events, registrations and club updates
-- 🔴 Unread notification count
-- ✅ Mark one or all notifications as read
-- 🗑️ Delete notifications
-
-</details>
-
-<img src="assets/divider.svg" width="100%" alt=""/>
-
-## 🧰 Tech Stack
-
-| Layer | Technologies |
-|---|---|
-| 🎨 **Frontend** | React.js, Vite, JavaScript, CSS3, React Router DOM, Axios |
-| ⚙️ **Backend** | Node.js, Express.js |
-| 🗄️ **Database** | SQLite, better-sqlite3 |
-| 🔒 **Security** | JWT, bcrypt, Zod, Helmet, express-rate-limit, dotenv |
-| 🛠️ **Tooling** | VS Code, Git, GitHub, npm, automated API tests |
-
-<img src="assets/divider.svg" width="100%" alt=""/>
-
-## 🗂️ Project Structure
+## Project structure
 
 ```text
 CampusConnect/
-├── 🎨 frontend/
+├── assets/                     # README SVG artwork
+├── backend/
 │   ├── src/
-│   │   ├── components/    # reusable UI
-│   │   ├── context/       # auth & app state
-│   │   ├── layouts/       # dashboard layouts
-│   │   ├── pages/         # auth, student, teacher, hod, admin
-│   │   ├── services/      # Axios API calls
-│   │   └── styles/
-│   └── vite.config.js
-├── ⚙️ backend/
-│   ├── src/
-│   │   ├── config/  db/  middleware/
-│   │   └── routes/  services/  utils/
-│   ├── data/  uploads/  tests/
-│   └── .env.example
-└── 📄 README.md
+│   │   ├── config/             # Validated server environment configuration
+│   │   ├── db/                 # SQLite connection, schema, initialization, seed data
+│   │   ├── middleware/         # Authentication, validation, rate limits, errors
+│   │   ├── routes/             # REST API route modules
+│   │   ├── services/           # Shared backend services
+│   │   └── utils/              # Access, audit, date, error, and serialization helpers
+│   ├── data/                   # Runtime SQLite database directory
+│   ├── tests/                  # Backend API tests
+│   ├── uploads/                # Runtime upload directory
+│   ├── .env.example            # Backend environment template
+│   └── package.json            # Backend scripts and dependencies
+├── frontend/
+│   ├── public/images/          # Static image assets
+│   ├── src/                    # React app, pages, components, contexts, services, styles
+│   ├── .env.example            # Frontend environment template
+│   ├── package.json            # Frontend scripts and dependencies
+│   └── vite.config.js          # Vite server and API proxy configuration
+├── .env.example                # Combined environment reference
+├── .gitignore
+├── .nvmrc                      # Node 22.24.0
+├── package.json                # Private npm workspace and root commands
+├── package-lock.json           # Locked workspace dependency graph
+└── README.md
 ```
 
-<details>
-<summary><b>🗄️ Database tables</b></summary>
-<br/>
+The root `package.json` coordinates both workspaces. Install dependencies from the root and retain the root `package-lock.json` for reproducible installs. The root `.env.example` documents backend and frontend settings; each workspace also has its own template. `backend/data/` and `backend/uploads/` hold runtime data and should be persisted appropriately outside ephemeral hosts.
 
-`users` · `departments` · `students` · `teachers` · `announcements` · `clubs` · `club_members` · `events` · `event_registrations` · `notifications` · `notification_reads` · `notification_deletions` · `audit_logs` · `revoked_tokens` · `account_tokens`
+## Prerequisites
 
-Primary keys, foreign keys, unique constraints and indexes keep data consistent, and migrations preserve existing records.
+Use Node.js `22.24.0` as pinned in `.nvmrc`. The package engine ranges allow Node `^20.19.0`, `^22.12.0`, or `^26.0.0`. npm is required for workspace installation and scripts.
 
-</details>
+Check the installed versions with:
 
-<details>
-<summary><b>🔌 API modules (REST under <code>/api</code>)</b></summary>
-<br/>
-
-| Module | Operations |
-|---|---|
-| Authentication | Login, logout, session check, password change |
-| Students / Teachers | Create, view, update, deactivate, search |
-| HODs / Departments | Create, view, update, deactivate |
-| Admin | Dashboard, user management, activity logs |
-| Announcements | CRUD, audience filtering |
-| Clubs | CRUD, membership |
-| Events | CRUD, registration |
-| Notifications | View, unread count, read, delete |
-| Dashboard | Statistics and bootstrap data |
-
-</details>
-
-<details>
-<summary><b>👤 Account creation workflow</b></summary>
-<br/>
-
-| Role | Created by | Initial password | Changes password |
-|---|---|---|---|
-| Student | Authorized staff | Set by student via activation link | Student |
-| Teacher | HOD / Admin | Temporary, set by HOD / Admin | Teacher |
-| HOD | Admin | Temporary, set by Admin | HOD |
-| Admin | Environment setup | Secure configuration | Admin |
-
-</details>
-
-<img src="assets/divider.svg" width="100%" alt=""/>
-
-## Getting Started
-
-**Prerequisites:** Node.js 22.24.0 (the version in `.nvmrc`) and npm. The backend uses SQLite native code, so use this Node version when installing or starting it. With nvm-windows, run `nvm install 22.24.0` and `nvm use 22.24.0`, then confirm with `node --version`.
-
-### Start the backend
-
-Open PowerShell in the `College-portal-system` project folder and run:
-
-```powershell
-cd .\backend
-npm.cmd install
-if (-not (Test-Path .env)) { Copy-Item .env.example .env }
-npm.cmd run init-db
-npm.cmd run dev
+```bash
+node -v
+npm -v
 ```
 
-Keep this terminal open. The API runs at `http://localhost:5000`. The server initializes the database when it starts, so `init-db` is optional after the first setup. Keep your existing `.env` file because it contains the local administrator credentials and database settings.
+## Installation
 
-### Start the frontend
-
-Open a second PowerShell terminal in the `College-portal-system` project folder and run:
-
-```powershell
-cd .\frontend
-npm.cmd install
-npm.cmd run dev
+```bash
+git clone <repository-url>
+cd CampusConnect
+npm install
 ```
 
-Open the URL printed by Vite, usually `http://localhost:5173`. If that port is busy, Vite may use `5174` or another nearby port. The development backend allows those local Vite ports. The frontend `.env` uses the API at `http://localhost:5000/api` with mock mode disabled.
+Replace `<repository-url>` with the repository location. Dependencies for the frontend, backend, and root tools are managed through npm workspaces from this directory.
 
-If the sign-in page says it cannot verify the session, check that the backend terminal is still running and that `http://localhost:5000/api/health` returns `{"status":"ok","service":"campusconnect-backend"}`.
-## 🧪 Testing
+## Environment configuration
 
-```powershell
-cd .\backend
-npm.cmd test
-cd ..\frontend
-npm.cmd run build
+Create local environment files from the templates. From the repository root, for example:
+
+```bash
+# macOS or Linux
+cp backend/.env.example backend/.env
+cp frontend/.env.example frontend/.env
+
+# Windows PowerShell
+Copy-Item backend/.env.example backend/.env
+Copy-Item frontend/.env.example frontend/.env
 ```
 
-<img src="assets/divider.svg" width="100%" alt=""/>
+The backend loads `backend/.env` and requires `JWT_SECRET`, `ADMIN_ID`, and `ADMIN_PASSWORD`. Configure a unique random JWT secret of at least 32 characters for production. The initial administrator credentials are sourced from `ADMIN_ID` and `ADMIN_PASSWORD`; the account is created on first database initialization. Set a secure password and never commit local environment files.
 
-## 📊 Project Status
+Other backend settings in the example include `PORT` (default 5000), `NODE_ENV`, `CORS_ORIGIN`, `DB_PATH`, `SEED_DEMO_DATA`, `JWT_EXPIRES_IN`, `COOKIE_SECURE`, `ADMIN_NAME`, `ADMIN_EMAIL`, `ADMIN_PHONE`, `ADMIN_DESIGNATION`, `DEFAULT_USER_PASSWORD`, and `BCRYPT_ROUNDS`. The example values are templates and should be reviewed before use.
 
-| Area | Status |
-|---|:---:|
-| Frontend dashboards and design | ✅ Completed |
-| Backend, SQLite database, auth, role-based access | ✅ Implemented |
-| Student, teacher, HOD, admin, department management | ✅ Implemented |
-| Announcements, clubs, events, notifications | ✅ Implemented |
-| Account activation and password management | ✅ Implemented |
-| Automated backend testing | ✅ Implemented |
-| Interactive browser verification | ⏳ Pending |
-| Email / SMS integration | ⏳ Pending |
-| Production deployment | ⏳ Pending |
+The frontend template provides `VITE_USE_MOCK` and `VITE_API_URL`. In development the API URL defaults to `http://localhost:5000/api`; Vite proxies `/api` to the backend host derived from this setting. Frontend variables are bundled into client code, so do not put secrets in them. SQLite needs no external database service. `DB_PATH` is resolved relative to the backend directory's parent, which makes the default file `backend/data/campusconnect.db`.
 
-<img src="assets/divider.svg" width="100%" alt=""/>
+## Run the application
 
-## 🔮 Roadmap
+From the repository root, start both development servers with:
 
-- [ ] 📧 Email and SMS for account activation
-- [ ] ⚡ Real-time notifications
-- [ ] 📎 Document and profile image uploads
-- [ ] 📈 Academic performance analytics
-- [ ] 🗓️ Attendance and timetable management
-- [ ] 📚 Assignment and study material sharing
-- [ ] 📤 Reports and data exports
-- [ ] ☁️ Cloud deployment, monitoring and backups
+```bash
+npm run dev
+```
 
-<img src="assets/divider.svg" width="100%" alt=""/>
+The root script runs the frontend and backend concurrently and stops the other process if one fails.
 
-<div align="center">
+| Service | Local address |
+| --- | --- |
+| Frontend | http://localhost:5173 |
+| Backend API | http://localhost:5000/api |
+| Health check | http://localhost:5000/api/health |
 
-📄 Academic and portfolio project · open-source license to be added
+Run either workspace independently when needed:
 
-### 🎓 CampusConnect: Connecting Students, Faculty and Administration
+```bash
+npm run frontend   # Vite development server
+npm run backend    # Express API in Node watch mode
+```
 
-⭐ If you like this project, give it a star!
+The backend also has a production-style start script. The root `npm start` runs the frontend Vite preview and backend start processes concurrently, but it does not build the frontend first. Run `npm run build` before using that command. This is a local preview/start convenience and does not by itself configure a production deployment.
 
-</div>
+## Database
+
+CampusConnect uses SQLite through `better-sqlite3`. On backend startup, `backend/src/db/init.js` applies the schema, removes expired revoked-token records, and creates the initial administrator if one does not already exist. If `SEED_DEMO_DATA=true`, it also invokes the demo seed routine. The backend package exposes `npm run init-db` and `npm run seed` for explicit initialization and seeding. The source contains schema application and seed scripts rather than a separate migrations directory.
+
+The default database file is `backend/data/campusconnect.db`. SQLite writes persist in that file between restarts. Back it up while the application is stopped, or use a SQLite-aware backup method to account for write-ahead-log files.
+
+## Authentication and roles
+
+All roles use the shared login endpoint and JWT-backed sessions. Passwords are hashed with bcrypt, protected routes check authorization on the server, and teacher/HOD accounts created with temporary credentials are required to change their password at first login.
+
+- **Student** can manage their own profile and password, view relevant announcements and notifications, join clubs, and register for events.
+- **Teacher** can use profile and notification features and perform authorized teaching/announcement actions. Department scope is enforced where applicable.
+- **HOD** can manage department-scoped students, teachers, announcements, clubs, and events, and access department dashboard information.
+- **Admin** can manage users and departments across the college, view system dashboard statistics, and access administrative activity logs.
+
+Exact access depends on the route authorization and record scope implemented by the API.
+
+## Implemented features
+
+### Student
+
+- Profile and password management
+- Relevant announcements and notifications
+- Club membership and event registration
+
+### Teacher
+
+- Profile and password management
+- Authorized announcement actions and department dashboard access
+- Notifications
+
+### HOD
+
+- Department-level student and teacher management
+- Department announcements, clubs, and events
+- Department dashboard and notifications
+
+### Admin
+
+- College-wide user and department management
+- Account activation and deactivation
+- System dashboard statistics and audit log access
+
+### Shared platform
+
+- Common role-aware authentication, protected routes, and backend authorization
+- Announcements with audience targeting and expiry/priority fields
+- Club membership and event registration workflows
+- Notifications with unread counts and read/delete actions
+- API validation and backend automated tests
+
+## Testing and build
+
+Run the backend Node.js test suite and frontend production build from the root:
+
+```bash
+npm test
+npm run build
+```
+
+The backend package also exposes `npm run test --workspace=backend`, and the frontend package exposes `npm run build --workspace=frontend`. No lint script is currently defined in the root or workspace package manifests.
+
+## Remaining Development
+
+### Implemented
+
+The implemented features are listed above. The backend test suite and frontend build commands exist. Their presence does not certify production readiness or complete end-to-end browser verification.
+
+### Partially implemented or requiring verification
+
+- Email or SMS delivery for account activation is not configured in the inspected environment templates. Verify delivery workflows before relying on them.
+- Upload directory exists, but production storage behavior and upload workflows require deployment-specific verification.
+- Interactive browser behavior and production security settings require end-to-end verification.
+
+### Planned future enhancements
+
+These capabilities were not found as complete application workflows in the inspected source and should be treated as future work:
+
+- Attendance management
+- Timetable management
+- Assignment management
+- Internal marks management
+- Placement management
+- AI-powered college assistant
+- Advanced academic analytics
+- Production deployment, monitoring, and operational backup automation
+
+## Deployment
+
+Development uses `npm run dev`, Vite's development server, and the API proxy. Production deployment requires a built frontend (`npm run build`) hosted on a static hosting service or web server, plus a separately hosted Node.js backend configured to serve the API. Configure `VITE_API_URL` for the deployed API and set the backend `CORS_ORIGIN` to the deployed frontend origin.
+
+Set production environment variables through the hosting provider's secret configuration. Use a strong `JWT_SECRET`, secure administrator credentials, `NODE_ENV=production`, and `COOKIE_SECURE=true` when HTTPS is enabled. SQLite requires a host with durable storage. Persist and back up the configured database file, and account for SQLite write-ahead-log behavior. The root `npm start` preview command is not a substitute for a production hosting, TLS, process supervision, or backup plan.

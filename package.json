@@ -1,0 +1,30 @@
+{
+  "name": "campusconnect",
+  "version": "1.0.0",
+  "description": "CampusConnect College Management Portal – monorepo root",
+  "private": true,
+  "workspaces": [
+    "frontend",
+    "backend"
+  ],
+  "scripts": {
+    "dev": "concurrently --kill-others-on-fail --prefix-colors \"cyan,green\" --names \"frontend,backend\" \"npm run dev --workspace=frontend\" \"npm run dev --workspace=backend\"",
+    "start": "concurrently --kill-others-on-fail --prefix-colors \"cyan,green\" --names \"frontend,backend\" \"npm run preview --workspace=frontend\" \"npm run start --workspace=backend\"",
+    "frontend": "npm run dev --workspace=frontend",
+    "backend": "npm run dev --workspace=backend",
+    "build": "npm run build --workspace=frontend",
+    "test": "npm run test --workspace=backend",
+    "install:all": "npm install"
+  },
+  "devDependencies": {
+    "concurrently": "^9.1.2"
+  },
+  "engines": {
+    "node": "^20.19.0 || ^22.12.0 || ^26.0.0"
+  },
+  "allowScripts": {
+    "esbuild": true,
+    "better-sqlite3": true,
+    "bcrypt": true
+  }
+}
