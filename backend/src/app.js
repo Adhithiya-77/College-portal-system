@@ -19,6 +19,22 @@ const { router: notificationRoutes } = require('./routes/notificationRoutes')
 const dashboardRoutes = require('./routes/dashboardRoutes')
 const adminRoutes = require('./routes/adminRoutes')
 
+function isLocalViteOrigin(origin) {
+  if (env.nodeEnv === 'production') return false
+  try {
+    const url = new URL(origin)
+    const port = Number(url.port)
+    return (
+      url.protocol === 'http:' &&
+      ['localhost', '127.0.0.1'].includes(url.hostname) &&
+      port >= 5173 &&
+      port <= 5199
+    )
+  } catch {
+    return false
+  }
+}
+
 function createApp() {
   const app = express()
 
@@ -27,7 +43,7 @@ function createApp() {
   app.use(
     cors({
       origin: (origin, callback) => {
-        if (!origin || env.corsOrigins.includes(origin)) {
+        if (!origin || env.corsOrigins.includes(origin) || isLocalViteOrigin(origin)) {
           return callback(null, true)
         }
         return callback(new Error('Origin not allowed by CORS policy.'))

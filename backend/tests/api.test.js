@@ -865,4 +865,13 @@ describe('CampusConnect Backend API & Security Suite', () => {
     await request('DELETE', `/api/hods/${hodB.data.id}`, { token: admin.token })
     await request('DELETE', `/api/hods/${hodC.data.id}`, { token: admin.token })
   })
+
+  it('10. Allows Vite localhost fallback ports through development CORS', async () => {
+    const response = await fetch(`${baseUrl}/api/health`, {
+      headers: { Origin: 'http://localhost:5174' },
+    })
+    assert.equal(response.status, 200)
+    assert.equal(response.headers.get('access-control-allow-origin'), 'http://localhost:5174')
+    assert.equal(response.headers.get('access-control-allow-credentials'), 'true')
+  })
 })

@@ -242,57 +242,44 @@ Primary keys, foreign keys, unique constraints and indexes keep data consistent,
 
 <img src="assets/divider.svg" width="100%" alt=""/>
 
-## 🚀 Getting Started
+## Getting Started
 
-**Prerequisites:** 🟢 Node.js · 📦 npm · 🔧 Git · 💻 VS Code (recommended)
+**Prerequisites:** Node.js 22.24.0 (the version in `.nvmrc`) and npm. The backend uses SQLite native code, so use this Node version when installing or starting it. With nvm-windows, run `nvm install 22.24.0` and `nvm use 22.24.0`, then confirm with `node --version`.
 
-### 1️⃣ Clone the repository
-```bash
-git clone YOUR_GITHUB_REPOSITORY_URL
-cd CampusConnect
+### Start the backend
+
+Open PowerShell in the `College-portal-system` project folder and run:
+
+```powershell
+cd .\backend
+npm.cmd install
+if (-not (Test-Path .env)) { Copy-Item .env.example .env }
+npm.cmd run init-db
+npm.cmd run dev
 ```
 
-### 2️⃣ Configure the backend
-```bash
-cd backend
-npm install
-cp .env.example .env
-```
-Open `.env` and set the port, database path, JWT secret and initial Admin credentials.
-> ⚠️ Never commit your real `.env` file.
+Keep this terminal open. The API runs at `http://localhost:5000`. The server initializes the database when it starts, so `init-db` is optional after the first setup. Keep your existing `.env` file because it contains the local administrator credentials and database settings.
 
-### 3️⃣ Initialize the database
-```bash
-npm run init-db
+### Start the frontend
+
+Open a second PowerShell terminal in the `College-portal-system` project folder and run:
+
+```powershell
+cd .\frontend
+npm.cmd install
+npm.cmd run dev
 ```
 
-### 4️⃣ Start the backend
-```bash
-npm run dev
-```
-🟢 Runs at `http://localhost:5000`
+Open the URL printed by Vite, usually `http://localhost:5173`. If that port is busy, Vite may use `5174` or another nearby port. The development backend allows those local Vite ports. The frontend `.env` uses the API at `http://localhost:5000/api` with mock mode disabled.
 
-### 5️⃣ Configure and start the frontend
-Open a **new terminal**:
-```bash
-cd frontend
-npm install
-npm run dev
-```
-> 💡 Make sure mock mode is **disabled** in the frontend `.env` so it connects to the backend.
-
-🟢 Runs at `http://localhost:5173`
-
-### 6️⃣ Open the app 🎉
-Visit **http://localhost:5173** and sign in with the Admin account from your `.env`.
-
-<img src="assets/divider.svg" width="100%" alt=""/>
-
+If the sign-in page says it cannot verify the session, check that the backend terminal is still running and that `http://localhost:5000/api/health` returns `{"status":"ok","service":"campusconnect-backend"}`.
 ## 🧪 Testing
 
-```bash
-cd backend && npm test               # automated API tests
-cd ../frontend && npm run build      # production build check
+```powershell
+cd .\backend
+npm.cmd test
+cd ..\frontend
+npm.cmd run build
 ```
 
 <img src="assets/divider.svg" width="100%" alt=""/>
