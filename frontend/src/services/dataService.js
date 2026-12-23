@@ -2,6 +2,7 @@ import { api } from './api'
 
 export const EMPTY_DB = {
   departments: [],
+  classes: [],
   students: [],
   teachers: [],
   hods: [],
@@ -102,4 +103,59 @@ export async function requestPasswordReset(loginId) {
 
 export async function resetDemoData() {
   throw new Error('Demo data reset is disabled when connected to the live database.')
+}
+
+export async function fetchClasses(includeArchived = false) {
+  const { data } = await api.get('/classes', { params: includeArchived ? { includeArchived: 'true' } : undefined })
+  return data
+}
+
+export async function fetchClassStudents(classId) {
+  const { data } = await api.get(`/classes/${classId}/students`)
+  return data
+}
+
+export async function saveClass(record) {
+  await (record.id ? api.put(`/classes/${record.id}`, record) : api.post('/classes', record))
+  return fetchAll()
+}
+
+export async function removeClass(id) {
+  const { data } = await api.delete(`/classes/${id}`)
+  return { db: await fetchAll(), result: data }
+}
+
+export async function fetchStudentAttendance(params = {}) {
+  const { data } = await api.get('/attendance/students', { params })
+  return data
+}
+
+export async function submitStudentAttendance(payload) {
+  const { data } = await api.post('/attendance/students', payload)
+  return data
+}
+
+export async function fetchTeacherAttendance(params = {}) {
+  const { data } = await api.get('/attendance/teachers', { params })
+  return data
+}
+
+export async function submitTeacherAttendance(payload) {
+  const { data } = await api.post('/attendance/teachers', payload)
+  return data
+}
+
+export async function fetchHodAttendance(params = {}) {
+  const { data } = await api.get('/attendance/hods', { params })
+  return data
+}
+
+export async function submitHodAttendance(payload) {
+  const { data } = await api.post('/attendance/hods', payload)
+  return data
+}
+
+export async function fetchAttendanceSummary(params = {}) {
+  const { data } = await api.get('/attendance/reports/summary', { params })
+  return data
 }

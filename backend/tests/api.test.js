@@ -874,4 +874,155 @@ describe('CampusConnect Backend API & Security Suite', () => {
     assert.equal(response.headers.get('access-control-allow-origin'), 'http://localhost:5174')
     assert.equal(response.headers.get('access-control-allow-credentials'), 'true')
   })
+
+  it('11. Enforces Class Management, Advisor/Co-Advisor student attendance, HOD teacher attendance, Admin HOD attendance, reports, and history preservation', async () => {
+    const admin = await loginAs('ADM001', process.env.ADMIN_PASSWORD)
+    const hod = await loginAs('HOD1001', 'Hod@123')
+    const advisor = await loginAs('TCH1001', 'Teacher@123') // t1 (d-aids)
+    const coAdvisor = await loginAs('TCH1002', 'Welcome@123') // t2 (d-aids)
+    const unassignedTeacher = await loginAs('TCH1003', 'Welcome@123') // t3 (d-aids)
+    const cseHod = await loginAs('HOD1002', 'Welcome@123') // h2 (d-cse)
+    const student = await loginAs('731123AD001', 'Student@123') // s1 (d-aids, III Year A)
+
+    // 1. Invalid class assignments rejected
+    const sameAdvisor = await request('POST', '/api/classes', {
+      token: hod.token,
+      body: { name: 'II Year A', year: '2', section: 'A', advisorId: 't3', coAdvisorId: 't3' },
+    })
+    assert.equal(sameAdvisor.status, 400)
+
+    const crossDeptAdvisor = await request('POST', '/api/classes', {
+      token: hod.token,
+      body: { name: 'II Year A', year: '2', section: 'A', advisorId: 't4', coAdvisorId: 't3' },
+    })
+    assert.equal(crossDeptAdvisor.status, 400)
+
+    const conflictAdvisor = await request('POST', '/api/classes', {
+      token: hod.token,
+      body: { name: 'II Year A', year: '2', section: 'A', advisorId: 't1', coAdvisorId: 't3' },
+    })
+    assert.equal(conflictAdvisor.status, 409)
+
+    // 2. Unassigned teacher cannot view or mark student attendance for cls-aids-3a
+    const unauthView = await request('GET', '/api/attendance/students?classId=cls-aids-3a', { token: unassignedTeacher.token })
+    assert.equal(unauthView.status, 403)
+
+    const unauthMark = await request('POST', '/api/attendance/students', {
+      token: unassignedTeacher.token,
+      body: { classId: 'cls-aids-3a', date: '2026-12-20', records: [{ studentId: 's1', status: 'present' }] },
+    })
+    assert.equal(unauthMark.status, 403)
+
+    // 3. Advisor marks attendance on 2026-12-20
+    const markDay1 = await request('POST', '/api/attendance/students', {
+      token: advisor.token,
+      body: { classId: 'cls-aids-3a', date: '2026-12-20', records: [{ studentId: 's1', status: 'present' }] },
+    })
+    assert.equal(markDay1.status, 201)
+
+    // Duplicate prevented
+    const dupDay1 = await request('POST', '/api/attendance/students', {
+      token: coAdvisor.token,
+      body: { classId: 'cls-aids-3a', date: '2026-12-20', records: [{ studentId: 's1', status: 'absent' }] },
+    })
+    assert.equal(dupDay1.status, 409)
+
+    // 4. Co-Advisor marks attendance on 2026-12-21
+    const markDay2 = await request('POST', '/api/attendance/students', {
+      token: coAdvisor.token,
+      body: { classId: 'cls-aids-3a', date: '2026-12-21', records: [{ studentId: 's1', status: 'absent' }] },
+    })
+    assert.equal(markDay2.status, 201)
+
+    // 5. Student views only own attendance & summary (1 present / 2 working days = 50%)
+    const stuHist = await request('GET', '/api/attendance/students', { token: student.token })
+    assert.equal(stuHist.status, 200)
+    assert.equal(stuHist.data.length, 2)
+    assert.ok(stuHist.data.every((r) => r.userId === student.user.id))
+
+    const stuSummary = await request('GET', '/api/attendance/reports/summary?type=students', { token: student.token })
+    assert.equal(stuSummary.status, 200)
+    assert.equal(stuSummary.data.totals.workingDays, 2)
+    assert.equal(stuSummary.data.totals.presentDays, 1)
+    assert.equal(stuSummary.data.totals.percentage, 50)
+
+    // 6. HOD marks teacher attendance in own dept; cross-dept rejected; duplicate rejected
+    const crossDeptTeacherAtt = await request('POST', '/api/attendance/teachers', {
+      token: hod.token,
+      body: { date: '2026-12-20', records: [{ teacherId: 't4', status: 'present' }] },
+    })
+    assert.equal(crossDeptTeacherAtt.status, 403)
+
+    const markTeacherAtt = await request('POST', '/api/attendance/teachers', {
+      token: hod.token,
+      body: { date: '2026-12-20', records: [{ teacherId: 't1', status: 'present' }, { teacherId: 't2', status: 'absent' }] },
+    })
+    assert.equal(markTeacherAtt.status, 201)
+
+    const dupTeacherAtt = await request('POST', '/api/attendance/teachers', {
+      token: hod.token,
+      body: { date: '2026-12-20', records: [{ teacherId: 't1', status: 'present' }] },
+    })
+    assert.equal(dupTeacherAtt.status, 409)
+
+    // CSE HOD cannot view AI&DS teacher attendance
+    const cseView = await request('GET', '/api/attendance/teachers', { token: cseHod.token })
+    assert.equal(cseView.status, 200)
+    assert.ok(cseView.data.every((r) => r.departmentId === 'd-cse'))
+
+    // 7. Admin marks HOD attendance; non-admin rejected; duplicate rejected
+    const hodSelfMark = await request('POST', '/api/attendance/hods', {
+      token: hod.token,
+      body: { date: '2026-12-20', records: [{ hodId: 'h1', status: 'present' }] },
+    })
+    assert.equal(hodSelfMark.status, 403)
+
+    const markHodAtt = await request('POST', '/api/attendance/hods', {
+      token: admin.token,
+      body: { date: '2026-12-20', records: [{ hodId: 'h1', status: 'present' }, { hodId: 'h2', status: 'present' }] },
+    })
+    assert.equal(markHodAtt.status, 201)
+
+    const dupHodAtt = await request('POST', '/api/attendance/hods', {
+      token: admin.token,
+      body: { date: '2026-12-20', records: [{ hodId: 'h1', status: 'absent' }] },
+    })
+    assert.equal(dupHodAtt.status, 409)
+
+    // 8. Change Advisor on cls-aids-3a -> historical student attendance remains intact
+    const updatedClass = await request('PUT', '/api/classes/cls-aids-3a', {
+      token: hod.token,
+      body: { name: 'III Year A', year: '3', section: 'A', advisorId: 't3', coAdvisorId: 't2' },
+    })
+    assert.equal(updatedClass.status, 200)
+    assert.equal(updatedClass.data.advisorId, 't3')
+
+    const hodStuHist = await request('GET', '/api/attendance/students?classId=cls-aids-3a', { token: hod.token })
+    assert.equal(hodStuHist.status, 200)
+    assert.equal(hodStuHist.data.length, 2)
+
+    // 9. Deleting class with attendance archives it instead of deleting history
+    const archiveRes = await request('DELETE', '/api/classes/cls-aids-3a', { token: hod.token })
+    assert.equal(archiveRes.status, 200)
+    assert.equal(archiveRes.data.archived, true)
+
+    const histAfterArchive = await request('GET', '/api/attendance/students', { token: student.token })
+    assert.equal(histAfterArchive.status, 200)
+    assert.equal(histAfterArchive.data.length, 2)
+
+    // 10. Teacher department reassignment preserves historical teacher_attendance snapshot
+    const t2Orig = (await request('GET', '/api/teachers/t2', { token: admin.token })).data
+    const moveT2 = await request('PUT', '/api/teachers/t2', {
+      token: admin.token,
+      body: { ...t2Orig, departmentId: 'd-cse' },
+    })
+    assert.equal(moveT2.status, 200)
+
+    const t2Hist = await request('GET', '/api/attendance/teachers', { token: coAdvisor.token })
+    assert.equal(t2Hist.status, 200)
+    assert.equal(t2Hist.data[0].departmentId, 'd-aids')
+
+    // Restore t2 and cls-aids-3a
+    await request('PUT', '/api/teachers/t2', { token: admin.token, body: { ...t2Orig, departmentId: 'd-aids' } })
+  })
 })

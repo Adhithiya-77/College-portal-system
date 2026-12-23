@@ -41,11 +41,63 @@ CREATE TABLE IF NOT EXISTS account_tokens (
   created_at TEXT NOT NULL
 );
 
+CREATE TABLE IF NOT EXISTS classes (
+  id TEXT PRIMARY KEY,
+  name TEXT NOT NULL,
+  department_id TEXT NOT NULL REFERENCES departments(id) ON DELETE RESTRICT,
+  year TEXT NOT NULL CHECK (year IN ('1', '2', '3', '4')),
+  section TEXT NOT NULL CHECK (section IN ('A', 'B', 'C')),
+  advisor_id TEXT REFERENCES users(id) ON DELETE RESTRICT,
+  co_advisor_id TEXT REFERENCES users(id) ON DELETE RESTRICT,
+  status TEXT NOT NULL DEFAULT 'active' CHECK (status IN ('active', 'archived')),
+  created_at TEXT NOT NULL,
+  updated_at TEXT NOT NULL
+);
+
 CREATE TABLE IF NOT EXISTS students (
   user_id TEXT PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
   register_no TEXT NOT NULL UNIQUE COLLATE NOCASE,
   year TEXT NOT NULL CHECK (year IN ('1', '2', '3', '4')),
-  section TEXT NOT NULL CHECK (section IN ('A', 'B', 'C'))
+  section TEXT NOT NULL CHECK (section IN ('A', 'B', 'C')),
+  class_id TEXT REFERENCES classes(id) ON DELETE SET NULL
+);
+
+CREATE TABLE IF NOT EXISTS student_attendance (
+  id TEXT PRIMARY KEY,
+  class_id TEXT NOT NULL REFERENCES classes(id) ON DELETE RESTRICT,
+  department_id TEXT NOT NULL REFERENCES departments(id) ON DELETE RESTRICT,
+  user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  attendance_date TEXT NOT NULL,
+  status TEXT NOT NULL CHECK (status IN ('present', 'absent')),
+  marked_by TEXT NOT NULL REFERENCES users(id) ON DELETE RESTRICT,
+  marked_by_role TEXT NOT NULL,
+  created_at TEXT NOT NULL,
+  updated_at TEXT NOT NULL,
+  UNIQUE (user_id, attendance_date)
+);
+
+CREATE TABLE IF NOT EXISTS teacher_attendance (
+  id TEXT PRIMARY KEY,
+  department_id TEXT NOT NULL REFERENCES departments(id) ON DELETE RESTRICT,
+  user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  attendance_date TEXT NOT NULL,
+  status TEXT NOT NULL CHECK (status IN ('present', 'absent')),
+  marked_by TEXT NOT NULL REFERENCES users(id) ON DELETE RESTRICT,
+  created_at TEXT NOT NULL,
+  updated_at TEXT NOT NULL,
+  UNIQUE (user_id, attendance_date)
+);
+
+CREATE TABLE IF NOT EXISTS hod_attendance (
+  id TEXT PRIMARY KEY,
+  department_id TEXT REFERENCES departments(id) ON DELETE SET NULL,
+  user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  attendance_date TEXT NOT NULL,
+  status TEXT NOT NULL CHECK (status IN ('present', 'absent')),
+  marked_by TEXT NOT NULL REFERENCES users(id) ON DELETE RESTRICT,
+  created_at TEXT NOT NULL,
+  updated_at TEXT NOT NULL,
+  UNIQUE (user_id, attendance_date)
 );
 
 CREATE TABLE IF NOT EXISTS teachers (
@@ -186,6 +238,16 @@ CREATE INDEX IF NOT EXISTS idx_users_role ON users(role);
 CREATE INDEX IF NOT EXISTS idx_users_department ON users(department_id);
 CREATE INDEX IF NOT EXISTS idx_users_active ON users(active);
 CREATE INDEX IF NOT EXISTS idx_students_dept_year_sec ON students(year, section);
+CREATE INDEX IF NOT EXISTS idx_classes_dept_status ON classes(department_id, status);
+CREATE INDEX IF NOT EXISTS idx_classes_advisor ON classes(advisor_id);
+CREATE INDEX IF NOT EXISTS idx_classes_coadvisor ON classes(co_advisor_id);
+CREATE INDEX IF NOT EXISTS idx_student_attendance_class_date ON student_attendance(class_id, attendance_date);
+CREATE INDEX IF NOT EXISTS idx_student_attendance_dept_date ON student_attendance(department_id, attendance_date);
+CREATE INDEX IF NOT EXISTS idx_student_attendance_user_date ON student_attendance(user_id, attendance_date);
+CREATE INDEX IF NOT EXISTS idx_teacher_attendance_dept_date ON teacher_attendance(department_id, attendance_date);
+CREATE INDEX IF NOT EXISTS idx_teacher_attendance_user_date ON teacher_attendance(user_id, attendance_date);
+CREATE INDEX IF NOT EXISTS idx_hod_attendance_user_date ON hod_attendance(user_id, attendance_date);
+CREATE INDEX IF NOT EXISTS idx_hod_attendance_date ON hod_attendance(attendance_date);
 CREATE INDEX IF NOT EXISTS idx_announcements_dept ON announcements(department_id);
 CREATE INDEX IF NOT EXISTS idx_announcements_author ON announcements(author_id);
 CREATE INDEX IF NOT EXISTS idx_announcements_date ON announcements(date DESC);
@@ -213,6 +275,7 @@ const COLUMN_MIGRATIONS = [
   ['users', 'account_status', "TEXT NOT NULL DEFAULT 'active'"],
   ['users', 'account_activated_at', 'TEXT'],
   ['users', 'password_changed_at', 'TEXT'],
+  ['students', 'class_id', 'TEXT REFERENCES classes(id) ON DELETE SET NULL'],
   ['announcements', 'creator_role', "TEXT DEFAULT ''"],
   ['announcements', 'expiry_date', "TEXT DEFAULT ''"],
   ['announcements', 'status', "TEXT NOT NULL DEFAULT 'active'"],

@@ -1,5 +1,8 @@
-import { Bell, CalendarDays, GraduationCap, LayoutDashboard, Megaphone, Presentation, Shapes, UserRound } from 'lucide-react'
+import { BarChart3, Bell, BookOpenCheck, CalendarDays, ClipboardCheck, GraduationCap, LayoutDashboard, Megaphone, Presentation, Shapes, UserRound } from 'lucide-react'
 import HodDashboard from './HodDashboard'
+import ClassManagement from './ClassManagement'
+import TeacherAttendance from './TeacherAttendance'
+import HodAttendanceReports from './HodAttendanceReports'
 import PeopleManager from '../../components/management/PeopleManager'
 import AnnouncementManager from '../../components/management/AnnouncementManager'
 import ClubManager from '../../components/management/ClubManager'
@@ -11,6 +14,9 @@ export default [
   { path: 'dashboard', label: 'Dashboard', icon: LayoutDashboard, element: <HodDashboard /> },
   { path: 'students', label: 'Student Management', icon: GraduationCap, element: <PeopleManager key="students" type="students" /> },
   { path: 'teachers', label: 'Teacher Management', icon: Presentation, element: <PeopleManager key="teachers" type="teachers" /> },
+  { path: 'classes', label: 'Class Management', icon: BookOpenCheck, element: <ClassManagement /> },
+  { path: 'teacher-attendance', label: 'Teacher Attendance', icon: ClipboardCheck, element: <TeacherAttendance /> },
+  { path: 'attendance-reports', label: 'Attendance Reports', icon: BarChart3, element: <HodAttendanceReports /> },
   { path: 'announcements', label: 'Announcements', icon: Megaphone, element: <AnnouncementManager mode="manage" canCreate /> },
   { path: 'clubs', label: 'Club Management', icon: Shapes, element: <ClubManager /> },
   { path: 'events', label: 'Event Management', icon: CalendarDays, element: <EventManager /> },

@@ -18,6 +18,7 @@ function serializeStudent(row) {
     departmentId: row.department_id || '',
     year: row.year,
     section: row.section,
+    classId: row.class_id || '',
     email: row.email,
     phone: row.phone,
     active: Boolean(row.active),
@@ -236,8 +237,28 @@ function serializeActivity(row) {
   }
 }
 
+function serializeClass(row) {
+  return {
+    id: row.id,
+    name: row.name,
+    departmentId: row.department_id,
+    year: row.year,
+    section: row.section,
+    advisorId: row.advisor_id || '',
+    coAdvisorId: row.co_advisor_id || '',
+    advisorName: row.advisor_name || '',
+    advisorEmployeeId: row.advisor_employee_id || '',
+    coAdvisorName: row.co_advisor_name || '',
+    coAdvisorEmployeeId: row.co_advisor_employee_id || '',
+    status: row.status || 'active',
+    studentCount: row.student_count !== undefined ? Number(row.student_count) : undefined,
+    createdAt: row.created_at,
+  }
+}
+
 module.exports = {
   serializeDepartment,
+  serializeClass,
   serializeStudent,
   serializeTeacher,
   serializeHod,

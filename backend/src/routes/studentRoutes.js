@@ -28,7 +28,7 @@ const studentSchema = z.object({
 })
 
 const SELECT_STUDENT = `
-  SELECT u.*, s.register_no, s.year, s.section
+  SELECT u.*, s.register_no, s.year, s.section, s.class_id
   FROM users u
   JOIN students s ON s.user_id = u.id
   WHERE u.role = 'student'
@@ -143,11 +143,16 @@ router.post(
         ) VALUES (?, ?, '!PENDING_ACTIVATION!', 'student', ?, ?, ?, ?, NULL, ?, 'pending', NULL, 0, ?, ?)
       `).run(id, data.registerNo, data.name, data.email, data.phone, departmentId, data.active === false ? 0 : 1, createdDate, now)
 
-      db.prepare('INSERT INTO students (user_id, register_no, year, section) VALUES (?, ?, ?, ?)').run(
+      const matchedClass = db
+        .prepare("SELECT id FROM classes WHERE status = 'active' AND department_id = ? AND year = ? AND section = ? LIMIT 1")
+        .get(departmentId, data.year, data.section)
+
+      db.prepare('INSERT INTO students (user_id, register_no, year, section, class_id) VALUES (?, ?, ?, ?, ?)').run(
         id,
         data.registerNo,
         data.year,
         data.section,
+        matchedClass?.id || null,
       )
 
       issuedToken = issueAccountToken(db, {
@@ -257,10 +262,15 @@ router.put(
         req.params.id,
       )
 
-      db.prepare('UPDATE students SET register_no = ?, year = ?, section = ? WHERE user_id = ?').run(
+      const matchedClass = db
+        .prepare("SELECT id FROM classes WHERE status = 'active' AND department_id = ? AND year = ? AND section = ? LIMIT 1")
+        .get(departmentId, data.year, data.section)
+
+      db.prepare('UPDATE students SET register_no = ?, year = ?, section = ?, class_id = ? WHERE user_id = ?').run(
         data.registerNo,
         data.year,
         data.section,
+        matchedClass?.id || null,
         req.params.id,
       )
 

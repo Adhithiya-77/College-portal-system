@@ -194,6 +194,7 @@ router.delete(
     const linked = []
     if (db.prepare("SELECT 1 FROM users WHERE department_id = ? AND role = 'student'").get(req.params.id)) linked.push('students')
     if (db.prepare("SELECT 1 FROM users WHERE department_id = ? AND role = 'teacher'").get(req.params.id)) linked.push('teachers')
+    if (db.prepare("SELECT 1 FROM classes WHERE department_id = ? AND status = 'active'").get(req.params.id)) linked.push('classes')
     if (db.prepare('SELECT 1 FROM clubs WHERE department_id = ?').get(req.params.id)) linked.push('clubs')
     if (db.prepare('SELECT 1 FROM events WHERE department_id = ?').get(req.params.id)) linked.push('events')
     if (db.prepare('SELECT 1 FROM announcements WHERE department_id = ? OR target_department_id = ?').get(req.params.id, req.params.id)) {

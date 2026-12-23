@@ -139,6 +139,17 @@ async function seedDemoDatabase(db, adminId = 'a1', adminName = 'Ramesh Chandran
       insertTeacher.run(t.id, t.employeeId, t.designation)
     }
 
+    // Seed an initial class for AI & DS III Year A with TCH1001 as Advisor and TCH1002 as Co-Advisor
+    db.prepare(`
+      INSERT INTO classes (id, name, department_id, year, section, advisor_id, co_advisor_id, status, created_at, updated_at)
+      VALUES ('cls-aids-3a', 'III Year A', 'd-aids', '3', 'A', 't1', 't2', 'active', ?, ?)
+    `).run(now, now)
+    db.prepare(`
+      UPDATE students
+      SET class_id = 'cls-aids-3a'
+      WHERE year = '3' AND section = 'A' AND user_id IN (SELECT id FROM users WHERE department_id = 'd-aids' AND role = 'student')
+    `).run()
+
     const updateDeptHod = db.prepare('UPDATE departments SET hod_id = ?, updated_at = ? WHERE id = ?')
     for (const h of hods) {
       const hash = h.employeeId === 'HOD1001' ? hodDemoHash : defaultHash
