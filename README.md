@@ -284,11 +284,11 @@ Copy-Item frontend/.env.example frontend/.env
 
 - **Backend (`backend/.env`):**
   - Required: `JWT_SECRET` (use a random secret of 32+ characters in production), `ADMIN_ID`, and `ADMIN_PASSWORD`.
-  - Optional/defaults: `PORT=5000`, `NODE_ENV=development`, `CORS_ORIGIN=http://localhost:5173`, `DB_PATH=./data/campusconnect.db`, `SEED_DEMO_DATA=true`, `JWT_EXPIRES_IN=8h`, `COOKIE_SECURE=false`, `BCRYPT_ROUNDS=10`.
+  - Optional/defaults: `PORT=5000`, `NODE_ENV=development`, `CORS_ORIGIN=http://localhost:5173`, `DB_PATH=./data/campusconnect.db`, `JWT_EXPIRES_IN=8h`, `COOKIE_SECURE=false`, `BCRYPT_ROUNDS=10`.
   - Admin credentials are never exposed in frontend code or API responses.
 - **Frontend (`frontend/.env`):**
-  - Set `VITE_USE_MOCK=false` and `VITE_API_URL=http://localhost:5000/api`.
-  - In development, `frontend/vite.config.js` also proxies `/api` to the backend URL derived from `VITE_API_URL`.
+  - API requests default to the same-origin `/api` path and use the Vite development proxy.
+  - Optionally set `VITE_BACKEND_URL=http://127.0.0.1:5000` to override the development proxy target, or `VITE_API_URL` for a directly hosted API.
 
 ---
 
@@ -300,13 +300,15 @@ Start both the **frontend** and **backend** together from the repository root wi
 npm run dev
 ```
 
-This runs `concurrently` across both workspaces and stops both processes if either exits with an error.
+The root launcher checks ports 5000–5099 and 5173–5199, selects the first available port in each range, and passes the selected backend URL directly to Vite. It never terminates an existing listener. It stops both child processes if either exits with an error.
 
 | Service | URL |
 | --- | --- |
-| Frontend Application | `http://localhost:5173` |
-| Backend REST API | `http://localhost:5000/api` |
-| Backend Health Check | `http://localhost:5000/api/health` |
+| Frontend Application | `http://127.0.0.1:5173` by default |
+| Backend REST API | `http://127.0.0.1:5000/api` by default |
+| Backend Health Check | `http://127.0.0.1:5000/api/health` by default |
+
+If a default port is occupied, the launcher chooses the next available port in its documented range and prints both selected URLs. Set `PORT` to choose the preferred backend port; Vite receives the selected backend URL automatically. When running Vite separately, set `VITE_BACKEND_URL` to that backend URL.
 
 Other available root scripts (from `package.json`):
 
@@ -327,14 +329,15 @@ On backend startup, `backend/src/db/init.js` automatically:
 1. Applies the schema and any missing column migrations non-destructively.
 2. Removes expired entries from `revoked_tokens`.
 3. Seeds the initial Administrator account from `ADMIN_ID` / `ADMIN_PASSWORD` if no admin exists.
-4. Seeds demo campus records when `SEED_DEMO_DATA=true` and `departments` is empty.
+4. Does not seed sample records; a new database contains only the environment-configured Admin account.
 
 Manual backend database commands:
 
 ```bash
 npm run init-db --workspace=backend   # Initialize/migrate schema and ensure admin exists
-npm run seed --workspace=backend      # Populate demo records if database is empty
 ```
+
+Student accounts created through the portal remain pending until the student enters their one-use activation token and chooses a password. Sample data seeding is disabled outside the automated test environment.
 
 <details>
 <summary><strong>Database Design — Tables and Relationships</strong></summary>

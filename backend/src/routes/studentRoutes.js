@@ -8,6 +8,7 @@ const { issueAccountToken } = require('../services/tokenService')
 const { AppError, asyncHandler } = require('../utils/errors')
 const { serializeStudent } = require('../utils/serializers')
 const { uid } = require('../utils/ids')
+const { nextSequentialLoginId, syncSequenceFloor } = require('../utils/idGenerator')
 const { today, nowIso } = require('../utils/dates')
 const { recordAudit } = require('../utils/audit')
 
@@ -18,7 +19,9 @@ const studentSchema = z.object({
   registerNo: z
     .string()
     .trim()
-    .regex(/^[A-Za-z0-9-]{3,20}$/, 'Use 3–20 letters, numbers or hyphens for Register Number.'),
+    .refine((v) => !v || /^[A-Za-z0-9-]{3,20}$/.test(v), 'Use 3–20 letters, numbers or hyphens for Register Number.')
+    .optional()
+    .default(''),
   departmentId: z.string().trim().optional().default(''),
   year: z.enum(['1', '2', '3', '4'], { errorMap: () => ({ message: 'Year must be 1, 2, 3, or 4.' }) }),
   section: z.enum(['A', 'B', 'C'], { errorMap: () => ({ message: 'Section must be A, B, or C.' }) }),
@@ -128,7 +131,6 @@ router.post(
     }
 
     assertDepartmentExists(db, departmentId)
-    assertUniqueLoginId(db, data.registerNo)
 
     const id = uid('s')
     const createdDate = today()
@@ -136,12 +138,14 @@ router.post(
     let issuedToken
 
     const tx = db.transaction(() => {
+      const registerNo = data.registerNo ? data.registerNo.trim() : nextSequentialLoginId(db, 'student')
+      assertUniqueLoginId(db, registerNo)
       db.prepare(`
         INSERT INTO users (
           id, login_id, password_hash, role, name, email, phone, department_id, designation,
           active, account_status, account_activated_at, must_change_password, created_at, updated_at
         ) VALUES (?, ?, '!PENDING_ACTIVATION!', 'student', ?, ?, ?, ?, NULL, ?, 'pending', NULL, 0, ?, ?)
-      `).run(id, data.registerNo, data.name, data.email, data.phone, departmentId, data.active === false ? 0 : 1, createdDate, now)
+      `).run(id, registerNo, data.name, data.email, data.phone, departmentId, data.active === false ? 0 : 1, createdDate, now)
 
       const matchedClass = db
         .prepare("SELECT id FROM classes WHERE status = 'active' AND department_id = ? AND year = ? AND section = ? LIMIT 1")
@@ -149,11 +153,12 @@ router.post(
 
       db.prepare('INSERT INTO students (user_id, register_no, year, section, class_id) VALUES (?, ?, ?, ?, ?)').run(
         id,
-        data.registerNo,
+        registerNo,
         data.year,
         data.section,
         matchedClass?.id || null,
       )
+      syncSequenceFloor(db, 'student')
 
       issuedToken = issueAccountToken(db, {
         userId: id,
@@ -302,6 +307,7 @@ router.delete(
     assertDepartmentAccess(req.user, existing.department_id)
 
     const tx = db.transaction(() => {
+      syncSequenceFloor(db, 'student')
       db.prepare('DELETE FROM users WHERE id = ?').run(req.params.id)
       recordAudit(db, {
         actor: req.user,

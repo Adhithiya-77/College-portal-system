@@ -1,13 +1,15 @@
 const express = require('express')
+const bcrypt = require('bcrypt')
 const { z } = require('zod')
+const env = require('../config/env')
 const { getDb } = require('../db/connection')
 const { authenticate, authorizeRoles, assertDepartmentAccess } = require('../middleware/auth')
 const { validateBody } = require('../middleware/validate')
-const { assertUniqueLoginId, assertDepartmentExists, hashInitialPassword } = require('../services/peopleService')
-const { validateStrongPassword } = require('../utils/passwordPolicy')
+const { assertUniqueLoginId, assertDepartmentExists } = require('../services/peopleService')
 const { AppError, asyncHandler } = require('../utils/errors')
 const { serializeTeacher } = require('../utils/serializers')
 const { uid } = require('../utils/ids')
+const { nextSequentialLoginId, syncSequenceFloor } = require('../utils/idGenerator')
 const { today, nowIso } = require('../utils/dates')
 const { recordAudit } = require('../utils/audit')
 
@@ -27,9 +29,12 @@ const teacherBaseSchema = z.object({
 })
 
 const createTeacherSchema = teacherBaseSchema.extend({
-  initialPassword: z.string().optional(),
-  password: z.string().optional(),
-  confirmPassword: z.string().optional(),
+  employeeId: z
+    .string()
+    .trim()
+    .refine((v) => !v || /^[A-Za-z0-9-]{3,20}$/.test(v), 'Use 3–20 letters, numbers or hyphens for Employee ID.')
+    .optional()
+    .default(''),
 })
 
 const SELECT_TEACHER = `
@@ -117,9 +122,6 @@ router.post(
     const data = req.body
     const db = getDb()
 
-    const rawInitialPassword = data.initialPassword ?? data.password
-    validateStrongPassword(rawInitialPassword, data.confirmPassword)
-
     const departmentId = req.user.role === 'admin' ? data.departmentId : req.user.departmentId
     if (!departmentId) throw new AppError(400, 'Department is required.')
     if (req.user.role !== 'admin' && data.departmentId && data.departmentId !== req.user.departmentId) {
@@ -127,9 +129,12 @@ router.post(
     }
 
     assertDepartmentExists(db, departmentId)
-    assertUniqueLoginId(db, data.employeeId)
 
-    const passwordHash = await hashInitialPassword(rawInitialPassword)
+    // Determine employeeId before the transaction so we can hash it asynchronously
+    const employeeId = data.employeeId ? data.employeeId.trim() : nextSequentialLoginId(db, 'teacher')
+    assertUniqueLoginId(db, employeeId)
+    const passwordHash = await bcrypt.hash(employeeId, env.bcryptRounds)
+
     const id = uid('t')
     const createdDate = today()
     const now = nowIso()
@@ -142,7 +147,7 @@ router.post(
         ) VALUES (?, ?, ?, 'teacher', ?, ?, ?, ?, ?, ?, 'active', ?, 1, ?, ?)
       `).run(
         id,
-        data.employeeId,
+        employeeId,
         passwordHash,
         data.name,
         data.email,
@@ -157,9 +162,10 @@ router.post(
 
       db.prepare('INSERT INTO teachers (user_id, employee_id, designation) VALUES (?, ?, ?)').run(
         id,
-        data.employeeId,
+        employeeId,
         data.designation,
       )
+      syncSequenceFloor(db, 'teacher')
 
       recordAudit(db, {
         actor: req.user,
@@ -252,6 +258,7 @@ router.delete(
     assertDepartmentAccess(req.user, existing.department_id)
 
     const tx = db.transaction(() => {
+      syncSequenceFloor(db, 'teacher')
       db.prepare('DELETE FROM users WHERE id = ?').run(req.params.id)
       recordAudit(db, {
         actor: req.user,

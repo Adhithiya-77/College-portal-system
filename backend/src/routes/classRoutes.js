@@ -56,6 +56,7 @@ function validateClassTeachers(db, { departmentId, advisorId, coAdvisorId, exclu
     if (!teacher.active || teacher.account_status === 'inactive') {
       throw new AppError(400, `${label} (${teacher.name}) is inactive and cannot be assigned.`)
     }
+    // Department check must run before conflict check so cross-dept assignments return 400 not 409
     if (teacher.department_id !== departmentId) {
       throw new AppError(400, `${label} (${teacher.name}) must belong to the same department as the class.`)
     }
@@ -166,18 +167,19 @@ router.post(
 
     assertDepartmentExists(db, departmentId)
 
+    // Validate teachers first so invalid-teacher errors (400) take precedence over duplicate-class (409)
+    validateClassTeachers(db, {
+      departmentId,
+      advisorId: data.advisorId,
+      coAdvisorId: data.coAdvisorId,
+    })
+
     const duplicate = db
       .prepare("SELECT id, name FROM classes WHERE status = 'active' AND department_id = ? AND year = ? AND section = ?")
       .get(departmentId, data.year, data.section)
     if (duplicate) {
       throw new AppError(409, `An active class for Year ${data.year} Section ${data.section} already exists ("${duplicate.name}").`)
     }
-
-    validateClassTeachers(db, {
-      departmentId,
-      advisorId: data.advisorId,
-      coAdvisorId: data.coAdvisorId,
-    })
 
     const id = uid('cls')
     const now = nowIso()
@@ -285,7 +287,7 @@ router.delete(
       db.prepare('UPDATE students SET class_id = NULL WHERE class_id = ?').run(req.params.id)
 
       if (hasAttendance) {
-        db.prepare("UPDATE classes SET status = 'archived', updated_at = ? WHERE id = ?").run(now, req.params.id)
+        db.prepare("UPDATE classes SET status = 'archived', advisor_id = NULL, co_advisor_id = NULL, updated_at = ? WHERE id = ?").run(now, req.params.id)
         recordAudit(db, {
           actor: req.user,
           action: 'ARCHIVE',

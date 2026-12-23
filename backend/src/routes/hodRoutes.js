@@ -1,13 +1,15 @@
 const express = require('express')
+const bcrypt = require('bcrypt')
 const { z } = require('zod')
+const env = require('../config/env')
 const { getDb } = require('../db/connection')
 const { authenticate, authorizeRoles } = require('../middleware/auth')
 const { validateBody } = require('../middleware/validate')
-const { assertUniqueLoginId, assertDepartmentExists, assignHodToDepartment, hashInitialPassword } = require('../services/peopleService')
-const { validateStrongPassword } = require('../utils/passwordPolicy')
+const { assertUniqueLoginId, assertDepartmentExists, assignHodToDepartment } = require('../services/peopleService')
 const { AppError, asyncHandler } = require('../utils/errors')
 const { serializeHod } = require('../utils/serializers')
 const { uid } = require('../utils/ids')
+const { nextSequentialLoginId, syncSequenceFloor } = require('../utils/idGenerator')
 const { today, nowIso } = require('../utils/dates')
 const { recordAudit } = require('../utils/audit')
 
@@ -27,9 +29,12 @@ const hodBaseSchema = z.object({
 })
 
 const createHodSchema = hodBaseSchema.extend({
-  initialPassword: z.string().optional(),
-  password: z.string().optional(),
-  confirmPassword: z.string().optional(),
+  employeeId: z
+    .string()
+    .trim()
+    .refine((v) => !v || /^[A-Za-z0-9-]{3,20}$/.test(v), 'Use 3–20 letters, numbers or hyphens for Employee ID.')
+    .optional()
+    .default(''),
 })
 
 router.use(authenticate)
@@ -95,11 +100,11 @@ router.post(
     const data = req.body
     const db = getDb()
 
-    const rawInitialPassword = data.initialPassword ?? data.password
-    validateStrongPassword(rawInitialPassword, data.confirmPassword)
+    // Determine employeeId before the transaction so we can hash it asynchronously
+    const employeeId = data.employeeId ? data.employeeId.trim() : nextSequentialLoginId(db, 'hod')
+    assertUniqueLoginId(db, employeeId)
+    const passwordHash = await bcrypt.hash(employeeId, env.bcryptRounds)
 
-    assertUniqueLoginId(db, data.employeeId)
-    const passwordHash = await hashInitialPassword(rawInitialPassword)
     const id = uid('h')
     const createdDate = today()
     const now = nowIso()
@@ -110,7 +115,8 @@ router.post(
           id, login_id, password_hash, role, name, email, phone, department_id, designation,
           active, account_status, account_activated_at, must_change_password, created_at, updated_at
         ) VALUES (?, ?, ?, 'hod', ?, ?, ?, NULL, ?, ?, 'active', ?, 1, ?, ?)
-      `).run(id, data.employeeId, passwordHash, data.name, data.email, data.phone, data.designation, data.active === false ? 0 : 1, now, createdDate, now)
+      `).run(id, employeeId, passwordHash, data.name, data.email, data.phone, data.designation, data.active === false ? 0 : 1, now, createdDate, now)
+      syncSequenceFloor(db, 'hod')
 
       recordAudit(db, {
         actor: req.user,
@@ -191,6 +197,7 @@ router.delete(
 
     const now = nowIso()
     const tx = db.transaction(() => {
+      syncSequenceFloor(db, 'hod')
       db.prepare('UPDATE departments SET hod_id = NULL, updated_at = ? WHERE hod_id = ?').run(now, req.params.id)
       db.prepare('DELETE FROM users WHERE id = ?').run(req.params.id)
       recordAudit(db, {

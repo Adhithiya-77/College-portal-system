@@ -2,7 +2,6 @@ const bcrypt = require('bcrypt')
 const env = require('../config/env')
 const { getDb } = require('./connection')
 const { applySchema } = require('./schema')
-const { seedDemoDatabase } = require('./seed')
 const { nowIso, today } = require('../utils/dates')
 const { recordAudit } = require('../utils/audit')
 
@@ -61,30 +60,6 @@ async function initializeDatabase() {
   db.prepare('DELETE FROM revoked_tokens WHERE expires_at < ?').run(Math.floor(Date.now() / 1000))
 
   const { admin, created } = await ensureAdminAccount(db)
-
-  if (env.seedDemoData) {
-    await seedDemoDatabase(db, admin.id, admin.name)
-    const classCount = db.prepare('SELECT COUNT(*) AS cnt FROM classes').get().cnt
-    if (classCount === 0) {
-      const hasSample =
-        db.prepare("SELECT 1 FROM departments WHERE id = 'd-aids'").get() &&
-        db.prepare("SELECT 1 FROM users WHERE id = 't1' AND role = 'teacher' AND department_id = 'd-aids'").get() &&
-        db.prepare("SELECT 1 FROM users WHERE id = 't2' AND role = 'teacher' AND department_id = 'd-aids'").get()
-      if (hasSample) {
-        const now = nowIso()
-        db.prepare(`
-          INSERT OR IGNORE INTO classes (id, name, department_id, year, section, advisor_id, co_advisor_id, status, created_at, updated_at)
-          VALUES ('cls-aids-3a', 'III Year A', 'd-aids', '3', 'A', 't1', 't2', 'active', ?, ?)
-        `).run(now, now)
-        db.prepare(`
-          UPDATE students
-          SET class_id = 'cls-aids-3a'
-          WHERE class_id IS NULL AND year = '3' AND section = 'A'
-            AND user_id IN (SELECT id FROM users WHERE department_id = 'd-aids' AND role = 'student')
-        `).run()
-      }
-    }
-  }
 
   return { db, adminCreated: created }
 }

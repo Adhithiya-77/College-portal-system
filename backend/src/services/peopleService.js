@@ -57,8 +57,8 @@ function assignHodToDepartment(db, hodId, newDepartmentId) {
   update()
 }
 
-async function hashInitialPassword(rawPassword) {
-  return bcrypt.hash(rawPassword || env.defaultUserPassword, env.bcryptRounds)
+async function hashInitialPassword(loginId) {
+  return bcrypt.hash(loginId, env.bcryptRounds)
 }
 
 module.exports = {

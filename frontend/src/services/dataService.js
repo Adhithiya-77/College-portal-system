@@ -101,10 +101,6 @@ export async function requestPasswordReset(loginId) {
   await api.post('/auth/forgot-password', { loginId })
 }
 
-export async function resetDemoData() {
-  throw new Error('Demo data reset is disabled when connected to the live database.')
-}
-
 export async function fetchClasses(includeArchived = false) {
   const { data } = await api.get('/classes', { params: includeArchived ? { includeArchived: 'true' } : undefined })
   return data

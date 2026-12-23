@@ -36,7 +36,9 @@ export default function PeopleManager({ type }) {
 
   const fields = [
     { name: 'name', label: 'Name' },
-    { name: cfg.idKey, label: cfg.idLabel, validate: (v) => !/^[A-Za-z0-9-]{3,20}$/.test(v) && 'Use 3–20 letters, numbers or hyphens.' },
+    ...(isCreating
+      ? []
+      : [{ name: cfg.idKey, label: cfg.idLabel, disabled: true }]),
     ...(type !== 'hods' ? [{
       name: 'departmentId',
       label: 'Department',
@@ -153,7 +155,11 @@ export default function PeopleManager({ type }) {
             onCancel={() => setEditing(null)}
             onSubmit={async (values) => {
               await save(
-                { ...values, id: editing.id, departmentId: isAdmin ? values.departmentId : user.departmentId },
+                {
+                  ...values,
+                  ...(editing.id ? { id: editing.id, [cfg.idKey]: editing[cfg.idKey] } : {}),
+                  departmentId: isAdmin ? values.departmentId : user.departmentId,
+                },
                 (created) => {
                   if (isStudent && !editing.id && created?.activationToken) {
                     setCopied(false)

@@ -227,6 +227,11 @@ CREATE TABLE IF NOT EXISTS audit_logs (
   created_at TEXT NOT NULL
 );
 
+CREATE TABLE IF NOT EXISTS id_sequences (
+  role TEXT PRIMARY KEY CHECK (role IN ('student', 'teacher', 'hod')),
+  last_number INTEGER NOT NULL DEFAULT 0
+);
+
 CREATE TABLE IF NOT EXISTS revoked_tokens (
   jti TEXT PRIMARY KEY,
   user_id TEXT REFERENCES users(id) ON DELETE CASCADE,

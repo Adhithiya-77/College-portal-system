@@ -19,7 +19,6 @@ const env = {
     .map((o) => o.trim())
     .filter(Boolean),
   dbPath: path.resolve(__dirname, '../../', process.env.DB_PATH || './data/campusconnect.db'),
-  seedDemoData: process.env.SEED_DEMO_DATA === 'true',
   jwtSecret: required('JWT_SECRET'),
   jwtExpiresIn: process.env.JWT_EXPIRES_IN || '8h',
   cookieSecure: process.env.COOKIE_SECURE === 'true',

@@ -8,7 +8,7 @@
     "backend"
   ],
   "scripts": {
-    "dev": "concurrently --kill-others-on-fail --prefix-colors \"cyan,green\" --names \"frontend,backend\" \"npm run dev --workspace=frontend\" \"npm run dev --workspace=backend\"",
+    "dev": "node scripts/dev.js",
     "start": "concurrently --kill-others-on-fail --prefix-colors \"cyan,green\" --names \"frontend,backend\" \"npm run preview --workspace=frontend\" \"npm run start --workspace=backend\"",
     "frontend": "npm run dev --workspace=frontend",
     "backend": "npm run dev --workspace=backend",
