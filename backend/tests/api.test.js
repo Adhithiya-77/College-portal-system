@@ -741,6 +741,25 @@ describe('CampusConnect Backend API & Security Suite', () => {
     assert.equal(reassigned.status, 200)
     assert.equal(reassigned.data.hodId, replacementHod.data.id)
 
+    // Editing the HOD record to clear its department must clear the
+    // department's hod_id link in the same operation.
+    const unassignedViaHodEdit = await request('PUT', `/api/hods/${replacementHod.data.id}`, {
+      token: admin.token,
+      body: {
+        name: 'Replacement HOD', employeeId: 'HOD8803', departmentId: '', designation: 'Professor & Head',
+        email: 'hod8803@campusconnect.edu', phone: '9876540006',
+      },
+    })
+    assert.equal(unassignedViaHodEdit.status, 200)
+    assert.equal(unassignedViaHodEdit.data.departmentId, '')
+    assert.equal((await request('GET', `/api/departments/${tempDept.data.id}`, { token: admin.token })).data.hodId, '')
+    const reassignedAfterHodEdit = await request('PUT', `/api/departments/${tempDept.data.id}/hod`, {
+      token: admin.token,
+      body: { hodId: replacementHod.data.id },
+    })
+    assert.equal(reassignedAfterHodEdit.status, 200)
+    assert.equal(reassignedAfterHodEdit.data.hodId, replacementHod.data.id)
+
     // Admin issues password reset token -> user resets password -> reused reset token rejected
     const resetIssued = await request('POST', `/api/admin/users/${newHod.data.id}/reset-token`, { token: admin.token })
     assert.equal(resetIssued.status, 200)

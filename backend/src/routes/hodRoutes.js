@@ -166,8 +166,10 @@ router.put(
       )
 
       if (data.departmentId !== undefined) {
-        assertDepartmentExists(db, data.departmentId)
-        assignHodToDepartment(db, req.params.id, data.departmentId)
+        // Keep both sides of the relationship in sync when an HOD is
+        // explicitly unassigned or moved to another department.
+        if (data.departmentId) assertDepartmentExists(db, data.departmentId)
+        assignHodToDepartment(db, req.params.id, data.departmentId || null)
       }
 
       recordAudit(db, {
