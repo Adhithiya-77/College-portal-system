@@ -10,12 +10,18 @@ import ConfirmationDialog from '../ConfirmationDialog'
 import { deptOptions, matches, useCrud } from './useCrud'
 import { SECTIONS, YEARS } from '../../data/constants'
 import { departmentScope, deptCode, yearLabel } from '../../services/access'
-import { PASSWORD_HINT, validatePasswordStrength } from '../../utils/passwordPolicy'
 
 const TYPES = {
-  students: { title: 'Student Management', noun: 'Student', idKey: 'registerNo', idLabel: 'Register Number' },
-  teachers: { title: 'Teacher Management', noun: 'Teacher', idKey: 'employeeId', idLabel: 'Employee ID' },
-  hods: { title: 'HOD Management', noun: 'HOD', idKey: 'employeeId', idLabel: 'Employee ID' },
+  students: { title: 'Student Management', noun: 'Student', idKey: 'registerNo', idLabel: 'Student Register Number' },
+  teachers: { title: 'Teacher Management', noun: 'Teacher', idKey: 'employeeId', idLabel: 'Faculty ID' },
+  hods: { title: 'HOD Management', noun: 'HOD', idKey: 'employeeId', idLabel: 'HOD ID' },
+}
+
+function validateIdentifier(value) {
+  if (value.length > 20) return 'Account IDs cannot exceed 20 characters.'
+  if (!/^(?=.*[A-Za-z0-9])[A-Za-z0-9-]+$/.test(value)) {
+    return 'Use letters, numbers and hyphens, with at least one letter or number.'
+  }
 }
 
 export default function PeopleManager({ type }) {
@@ -26,6 +32,7 @@ export default function PeopleManager({ type }) {
   const [activationInfo, setActivationInfo] = useState(null)
   const [copied, setCopied] = useState(false)
   const isStudent = type === 'students'
+  const graduated = editing?.academicStatus === 'graduated'
   const isAdmin = user.role === 'admin'
   const isCreating = Boolean(editing && !editing.id)
   const sections = SECTIONS.map((s) => ({ value: s, label: s }))
@@ -36,39 +43,31 @@ export default function PeopleManager({ type }) {
 
   const fields = [
     { name: 'name', label: 'Name' },
-    ...(isCreating
-      ? []
-      : [{ name: cfg.idKey, label: cfg.idLabel, disabled: true }]),
+    {
+      name: cfg.idKey, label: cfg.idLabel, disabled: !isCreating,
+      validate: isCreating ? validateIdentifier : undefined,
+      inputProps: () => ({ required: true, autoComplete: 'off', spellCheck: false }),
+      hint: isCreating && (isStudent
+        ? 'Enter the official register number, including leading zeros. It becomes the student’s login ID.'
+        : 'Use this ID as entered for the first login and initial password. A password change is required at sign-in.'),
+    },
     ...(type !== 'hods' ? [{
       name: 'departmentId',
       label: 'Department',
       type: 'select',
       options: deptOptions(db),
-      disabled: !isAdmin,
+      disabled: !isAdmin || graduated,
       required: true,
     }] : []),
     ...(isStudent
-      ? [{ name: 'year', label: 'Year', type: 'select', options: YEARS }, { name: 'section', label: 'Section', type: 'select', options: sections }]
+      ? [
+          { name: 'year', label: 'Year of study', type: 'select', options: YEARS, disabled: !!editing?.academicStatus,
+            hint: editing?.academicStatus && 'Only admin progression can advance an allocated student.' },
+          { name: 'section', label: 'Section', type: 'select', options: sections, disabled: graduated },
+        ]
       : [{ name: 'designation', label: 'Designation' }]),
     { name: 'email', label: 'Email', type: 'email' },
     { name: 'phone', label: 'Phone', type: 'tel' },
-    ...(!isStudent && isCreating
-      ? [
-          {
-            name: 'initialPassword',
-            label: 'Temporary Initial Password',
-            type: 'password',
-            hint: `${PASSWORD_HINT} User must change it on first login.`,
-            validate: (v) => validatePasswordStrength(v),
-          },
-          {
-            name: 'confirmPassword',
-            label: 'Confirm Initial Password',
-            type: 'password',
-            validate: (v, all) => v !== all.initialPassword && 'Passwords do not match.',
-          },
-        ]
-      : []),
   ]
 
   const columns = [
@@ -78,6 +77,11 @@ export default function PeopleManager({ type }) {
     ...(isStudent
       ? [
           { key: 'year', label: 'Year / Section', render: (r) => `${yearLabel(r.year)} · ${r.section}` },
+          {
+            key: 'academicStatus',
+            label: 'Academics',
+            render: r => r.academicStatus === 'graduated' ? 'Graduated' : r.semester ? 'Semester ' + r.semester : 'Awaiting allocation',
+          },
           {
             key: 'status',
             label: 'Account',
@@ -143,7 +147,9 @@ export default function PeopleManager({ type }) {
             </button>
           )}
           <button className="icon-btn" aria-label={`Edit ${r.name}`} onClick={() => setEditing(r)}><Pencil size={16} /></button>
-          <button className="icon-btn danger" aria-label={`Delete ${r.name}`} onClick={() => setDeleting(r)}><Trash2 size={16} /></button>
+          <button className="icon-btn danger" aria-label={`Delete ${r.name}`} disabled={!!r.academicStatus}
+            title={r.academicStatus ? 'Academic history is retained. An admin can deactivate the account.' : undefined}
+            onClick={() => setDeleting(r)}><Trash2 size={16} /></button>
         </>
       )} />
 
@@ -153,7 +159,7 @@ export default function PeopleManager({ type }) {
             fields={fields}
             initial={editing.id ? editing : { departmentId: isAdmin ? '' : user.departmentId }}
             onCancel={() => setEditing(null)}
-            onSubmit={async (values) => {
+            onSubmit={async (values, showFieldErrors) => {
               await save(
                 {
                   ...values,
@@ -171,6 +177,7 @@ export default function PeopleManager({ type }) {
                     })
                   }
                 },
+                showFieldErrors,
               )
             }}
           />

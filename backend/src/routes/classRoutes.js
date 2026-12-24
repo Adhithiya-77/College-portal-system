@@ -9,6 +9,7 @@ const { serializeClass, serializeStudent } = require('../utils/serializers')
 const { uid } = require('../utils/ids')
 const { nowIso } = require('../utils/dates')
 const { recordAudit } = require('../utils/audit')
+const { syncAllocations } = require('../services/academicService')
 
 const router = express.Router()
 
@@ -30,6 +31,7 @@ const BASE_CLASS_SELECT = `
            FROM students s
            JOIN users su ON su.id = s.user_id
            WHERE su.role = 'student'
+             AND NOT EXISTS (SELECT 1 FROM student_academic_records r WHERE r.student_id=s.user_id AND r.status='graduated')
              AND (s.class_id = c.id OR (s.class_id IS NULL AND su.department_id = c.department_id AND s.year = c.year AND s.section = c.section))
          ) AS student_count
   FROM classes c
@@ -80,8 +82,10 @@ function linkMatchingStudentsToClass(db, classId, departmentId, year, section) {
     UPDATE students
     SET class_id = ?
     WHERE year = ? AND section = ?
+      AND NOT EXISTS (SELECT 1 FROM student_academic_records r WHERE r.student_id=students.user_id AND r.status='graduated')
       AND user_id IN (SELECT id FROM users WHERE role = 'student' AND department_id = ?)
   `).run(classId, year, section, departmentId)
+  syncAllocations(db)
 }
 
 router.use(authenticate)
@@ -142,6 +146,7 @@ router.get(
         JOIN students s ON s.user_id = u.id
         WHERE u.role = 'student'
           AND u.active = 1
+          AND NOT EXISTS (SELECT 1 FROM student_academic_records r WHERE r.student_id=s.user_id AND r.status='graduated')
           AND (s.class_id = ? OR (s.class_id IS NULL AND u.department_id = ? AND s.year = ? AND s.section = ?))
         ORDER BY s.register_no ASC, u.name ASC
       `)
@@ -280,21 +285,23 @@ router.delete(
 
     assertDepartmentAccess(req.user, existing.department_id)
 
-    const hasAttendance = Boolean(db.prepare('SELECT 1 FROM student_attendance WHERE class_id = ? LIMIT 1').get(req.params.id))
+    const hasHistory = Boolean(db.prepare(`SELECT 1 FROM student_attendance WHERE class_id = ?
+      UNION ALL SELECT 1 FROM student_academic_records WHERE class_id = ? LIMIT 1`).get(req.params.id, req.params.id))
     const now = nowIso()
 
     const tx = db.transaction(() => {
       db.prepare('UPDATE students SET class_id = NULL WHERE class_id = ?').run(req.params.id)
 
-      if (hasAttendance) {
+      if (hasHistory) {
         db.prepare("UPDATE classes SET status = 'archived', advisor_id = NULL, co_advisor_id = NULL, updated_at = ? WHERE id = ?").run(now, req.params.id)
+        syncAllocations(db)
         recordAudit(db, {
           actor: req.user,
           action: 'ARCHIVE',
           entityType: 'class',
           entityId: req.params.id,
           departmentId: existing.department_id,
-          summary: `${req.user.name} archived class "${existing.name}" (attendance history preserved)`,
+          summary: `${req.user.name} archived class "${existing.name}" (history preserved)`,
           ipAddress: req.ip,
         })
       } else {
@@ -313,9 +320,9 @@ router.delete(
     tx()
 
     res.json({
-      archived: hasAttendance,
-      message: hasAttendance
-        ? 'Class archived to preserve historical attendance records.'
+      archived: hasHistory,
+      message: hasHistory
+        ? 'Class archived to preserve historical records.'
         : 'Class deleted.',
     })
   }),

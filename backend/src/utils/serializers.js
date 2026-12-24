@@ -15,6 +15,8 @@ function serializeStudent(row) {
     id: row.id,
     name: row.name,
     registerNo: row.register_no || row.login_id,
+    academicStatus: row.academic_status || null,
+    semester: row.semester || null,
     departmentId: row.department_id || '',
     year: row.year,
     section: row.section,

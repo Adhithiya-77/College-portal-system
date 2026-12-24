@@ -9,7 +9,7 @@ export default function ProfileCard({ user }) {
   const { db } = useData()
   const rows = [
     ['Name', user.name],
-    [user.role === 'student' ? 'Register number' : user.role === 'admin' ? 'Admin ID' : 'Employee ID', user.loginId],
+    [{ student: 'Student Register Number', teacher: 'Faculty ID', hod: 'HOD ID', admin: 'Admin ID' }[user.role], user.loginId],
     ['Department', user.role === 'admin' ? 'College administration' : user.departmentId ? deptCode(db, user.departmentId) : 'Not assigned'],
     ...(user.role === 'student' ? [['Year', yearLabel(user.year)], ['Section', user.section]] : [['Designation', user.designation]]),
     ['Email', user.email],

@@ -178,6 +178,7 @@ describe('CampusConnect Backend API & Security Suite', () => {
       token,
       body: {
         name: 'Test Student',
+        registerNo: '2026AIDS001',
         departmentId: 'd-aids',
         year: '3',
         section: 'A',
@@ -187,7 +188,7 @@ describe('CampusConnect Backend API & Security Suite', () => {
     })
     assert.equal(createdStudent.status, 201)
     assert.equal(createdStudent.data.departmentId, 'd-aids')
-    assert.match(createdStudent.data.registerNo, /^STD\d{4}$/)
+    assert.equal(createdStudent.data.registerNo, '2026AIDS001')
 
     // Teacher cannot add student to another department
     const crossDeptCreate = await request('POST', '/api/students', {
@@ -610,7 +611,7 @@ describe('CampusConnect Backend API & Security Suite', () => {
     assert.equal(studentChangePass.status, 200)
     assert.equal(studentChangePass.data.user.id, activatedLogin.user.id)
 
-    // HOD creates Teacher with temporary initialPassword -> mustChangePassword=true
+    // The assigned ID is the initial password, with a mandatory first-login change.
     const newTeacher = await request('POST', '/api/teachers', {
       token: hod.token,
       body: {
@@ -952,6 +953,7 @@ describe('CampusConnect Backend API & Security Suite', () => {
       token: hod.token,
       body: {
         name: 'Prof. Free One',
+        employeeId: 'FAC-102',
         departmentId: 'd-aids',
         designation: 'Assistant Professor',
         email: 'free1@campusconnect.edu',
@@ -961,7 +963,7 @@ describe('CampusConnect Backend API & Security Suite', () => {
       },
     })
     assert.equal(tempTeacher1.status, 201)
-    assert.match(tempTeacher1.data.employeeId, /^TCH\d{3,}$/)
+    assert.equal(tempTeacher1.data.employeeId, 'FAC-102')
 
     // 1. Invalid class assignments rejected
     const sameAdvisor = await request('POST', '/api/classes', {
@@ -1099,8 +1101,7 @@ describe('CampusConnect Backend API & Security Suite', () => {
     await request('DELETE', `/api/teachers/${tempTeacher1.data.id}`, { token: admin.token })
   })
 
-  it('12. Verifies realistic dataset structure and non-reusable sequential STD/TCH/HOD ID generation', async () => {
-    const admin = await loginAs('ADM001', process.env.ADMIN_PASSWORD)
+  it('12. Preserves the existing dataset and legacy student identifiers', async () => {
     const db = getDb()
 
     assert.equal(db.prepare('SELECT COUNT(*) AS c FROM departments').get().c, 6)
@@ -1109,61 +1110,104 @@ describe('CampusConnect Backend API & Security Suite', () => {
     assert.equal(db.prepare("SELECT COUNT(*) AS c FROM users WHERE role = 'student'").get().c, 360)
     assert.equal(db.prepare("SELECT COUNT(*) AS c FROM classes WHERE status = 'active'").get().c, 71) // cls-aids-1a was archived in test 11
 
-    // Verify all IDs follow STD0001.. / TCH001.. / HOD001.. with no legacy demo IDs
+    // The original test fixtures keep their original registration numbers.
     assert.equal(db.prepare("SELECT COUNT(*) AS c FROM users WHERE login_id LIKE '731123%'").get().c, 0)
     const badStudents = db.prepare("SELECT COUNT(*) AS c FROM users WHERE role = 'student' AND login_id NOT GLOB 'STD[0-9][0-9][0-9][0-9]'").get().c
     assert.equal(badStudents, 0)
+  })
 
-    // Auto-generate sequential Student, Teacher, HOD IDs and verify deleted IDs are never reused
-    const sNew1 = await request('POST', '/api/students', {
-      token: admin.token,
-      body: { name: 'Seq Student One', departmentId: 'd-aids', year: '1', section: 'A', email: 'seq1@campusconnect.edu', phone: '9876511111' },
-    })
-    assert.equal(sNew1.status, 201)
-    assert.match(sNew1.data.registerNo, /^STD0\d{3}$/)
-    await request('DELETE', `/api/students/${sNew1.data.id}`, { token: admin.token })
+  const manualAccounts = [
+    { route:'students', field:'registerNo', role:'student', login:'0012345678', year:'2', section:'A' },
+    { route:'teachers', field:'employeeId', role:'teacher', login:'Mec-AIDS-025', designation:'Assistant Professor' },
+    { route:'hods', field:'employeeId', role:'hod', login:'AIDS-HOD01', designation:'Professor' },
+  ]
 
-    const sNew2 = await request('POST', '/api/students', {
-      token: admin.token,
-      body: { name: 'Seq Student Two', departmentId: 'd-aids', year: '1', section: 'A', email: 'seq2@campusconnect.edu', phone: '9876511112' },
-    })
-    assert.equal(sNew2.status, 201)
-    assert.notEqual(sNew2.data.registerNo, sNew1.data.registerNo)
-    const num1 = Number(sNew1.data.registerNo.slice(3))
-    const num2 = Number(sNew2.data.registerNo.slice(3))
-    assert.equal(num2, num1 + 1)
-    await request('DELETE', `/api/students/${sNew2.data.id}`, { token: admin.token })
+  function accountBody({ role, field, year, section, designation }, loginId) {
+    return {
+      name: 'Manual ' + role, [field]: loginId, year, section, designation,
+      departmentId: role === 'hod' ? undefined : 'd-aids',
+      email: role + '@example.test', phone: '9876540001',
+    }
+  }
 
-    const tNew1 = await request('POST', '/api/teachers', {
-      token: admin.token,
-      body: { name: 'Seq Teacher One', departmentId: 'd-aids', designation: 'Assistant Professor', email: 'tseq1@campusconnect.edu', phone: '9876511113', initialPassword: 'SeqTeacher@123', confirmPassword: 'SeqTeacher@123' },
-    })
-    assert.equal(tNew1.status, 201)
-    assert.match(tNew1.data.employeeId, /^TCH\d{3}$/)
-    await request('DELETE', `/api/teachers/${tNew1.data.id}`, { token: admin.token })
+  it('requires an explicit text ID for every role and shares the Admin login namespace', async () => {
+    const { token } = await loginAs('ADM001', process.env.ADMIN_PASSWORD)
+    const db = getDb()
+    const before = db.prepare('SELECT COUNT(*) FROM users').pluck().get()
+    for (const spec of manualAccounts) {
+      for (const login of [undefined, null, '', '   ', 123, 'ID 3', '---', 'A'.repeat(21), '  adm001 ']) {
+        const result = await request('POST', '/api/' + spec.route, { token, body:accountBody(spec,login) })
+        assert.equal(result.status, login === '  adm001 ' ? 409 : 400)
+        assert.deepEqual(result.data.errors[0].path, [spec.field])
+      }
+    }
+    assert.equal(db.prepare('SELECT COUNT(*) FROM users').pluck().get(), before)
+  })
 
-    const tNew2 = await request('POST', '/api/teachers', {
-      token: admin.token,
-      body: { name: 'Seq Teacher Two', departmentId: 'd-aids', designation: 'Assistant Professor', email: 'tseq2@campusconnect.edu', phone: '9876511114', initialPassword: 'SeqTeacher@123', confirmPassword: 'SeqTeacher@123' },
-    })
-    assert.equal(tNew2.status, 201)
-    assert.equal(Number(tNew2.data.employeeId.slice(3)), Number(tNew1.data.employeeId.slice(3)) + 1)
-    await request('DELETE', `/api/teachers/${tNew2.data.id}`, { token: admin.token })
+  for (const spec of manualAccounts) {
+    it('creates and signs in a ' + spec.role + ' with a manual ID and protects it on edits', async () => {
+      const { token } = await loginAs('ADM001', process.env.ADMIN_PASSWORD)
+      const path = '/api/' + spec.route
+      const body = accountBody(spec, '  ' + spec.login + '  ')
+      const { status, data } = await request('POST', path, { token, body })
+      assert.equal(status, 201)
+      assert.equal(data[spec.field], spec.login)
+      assert.notEqual(data.id, spec.login)
+      const db = getDb()
+      assert.equal(db.prepare('SELECT login_id FROM users WHERE id=?').pluck().get(data.id), spec.login)
+      const duplicate = await request('POST', path, { token, body })
+      assert.equal(duplicate.status, 409)
+      assert.match(duplicate.data.message, /already in use/)
+      for (const other of manualAccounts.filter(o => o !== spec)) {
+        const conflict = await request('POST','/api/' + other.route,
+          { token, body:accountBody(other, spec.login.toLowerCase()) })
+        assert.equal(conflict.status,409)
+        assert.deepEqual(conflict.data.errors[0].path,[other.field])
+      }
 
-    const hNew1 = await request('POST', '/api/hods', {
-      token: admin.token,
-      body: { name: 'Seq HOD One', designation: 'Professor & Head', email: 'hseq1@campusconnect.edu', phone: '9876511115', initialPassword: 'SeqHod@123', confirmPassword: 'SeqHod@123' },
+      let password = spec.login
+      if (spec.role === 'student') {
+        assert.equal(data.accountStatus, 'pending')
+        password = 'MyStudentPass@123'
+        const activation = await request('POST','/api/auth/activate-account',
+          { body:{ token:data.activationToken, password, confirmPassword:password } })
+        assert.equal(activation.status,200)
+      }
+      const login = await loginAs(' ' + spec.login.toLowerCase() + ' ', password)
+      assert.equal(login.user.role,spec.role)
+      assert.equal(login.user.loginId,spec.login)
+      assert.equal(login.user.id,data.id)
+      assert.equal(login.user.mustChangePassword,spec.role !== 'student')
+      if (spec.role !== 'student') {
+        const changed = await request('POST','/api/auth/change-password',{ token:login.token,
+          body:{ currentPassword:password, newPassword:STAFF_PASS, confirmPassword:STAFF_PASS } })
+        assert.equal(changed.status,200)
+        assert.equal((await loginAs(spec.login, STAFF_PASS)).user.mustChangePassword,false)
+      }
+      if (spec.role === 'hod') {
+        assert.equal(data.departmentId,'')
+        const eligible = await request('GET','/api/hods?unassigned=true',{ token })
+        assert.ok(eligible.data.some(h => h.employeeId === spec.login))
+      }
+      const matches = await request('GET', path + '?search=' + spec.login.toLowerCase(), { token })
+      assert.deepEqual(matches.data.map(r => r.id), [data.id])
+      const editPath = path + '/' + data.id
+      const rename = await request('PUT',editPath,{ token, body:{ ...body, [spec.field]:'CHANGED' } })
+      assert.equal(rename.status,400)
+      assert.match(rename.data.message,/cannot be changed/)
+      const edit = await request('PUT',editPath,{ token, body:{ ...body, [spec.field]:undefined, name:'Updated' } })
+      assert.equal(edit.status,200)
+      assert.equal(edit.data[spec.field], spec.login)
+      assert.equal(db.prepare('SELECT login_id FROM users WHERE id=?').pluck().get(data.id), spec.login)
     })
-    assert.equal(hNew1.status, 201)
-    assert.match(hNew1.data.employeeId, /^HOD\d{3}$/)
-    await request('DELETE', `/api/hods/${hNew1.data.id}`, { token: admin.token })
+  }
 
-    const hNew2 = await request('POST', '/api/hods', {
-      token: admin.token,
-      body: { name: 'Seq HOD Two', designation: 'Professor & Head', email: 'hseq2@campusconnect.edu', phone: '9876511116', initialPassword: 'SeqHod@123', confirmPassword: 'SeqHod@123' },
-    })
-    assert.equal(hNew2.status, 201)
-    assert.equal(Number(hNew2.data.employeeId.slice(3)), Number(hNew1.data.employeeId.slice(3)) + 1)
-    await request('DELETE', `/api/hods/${hNew2.data.id}`, { token: admin.token })
+  it('allows only one account when different roles concurrently request the same ID', async () => {
+    const { token } = await loginAs('ADM001', process.env.ADMIN_PASSWORD)
+    const results = await Promise.all(manualAccounts.slice(1).map(spec =>
+      request('POST','/api/' + spec.route,{ token, body:accountBody(spec,'Shared-01') })))
+    assert.deepEqual(results.map(r => r.status).sort(),[201,409])
+    assert.match(results.find(r => r.status === 409).data.message,/already in use/)
+    assert.deepEqual(getDb().pragma('foreign_key_check'),[])
   })
 })

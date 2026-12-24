@@ -1,15 +1,14 @@
 const express = require('express')
-const bcrypt = require('bcrypt')
 const { z } = require('zod')
-const env = require('../config/env')
 const { getDb } = require('../db/connection')
 const { authenticate, authorizeRoles, assertDepartmentAccess } = require('../middleware/auth')
 const { validateBody } = require('../middleware/validate')
-const { assertUniqueLoginId, assertDepartmentExists } = require('../services/peopleService')
+const {
+  accountIdSchema, hashInitialPassword, assertUniqueLoginId, assertUnchangedId, assertDepartmentExists,
+} = require('../services/peopleService')
 const { AppError, asyncHandler } = require('../utils/errors')
 const { serializeTeacher } = require('../utils/serializers')
 const { uid } = require('../utils/ids')
-const { nextSequentialLoginId, syncSequenceFloor } = require('../utils/idGenerator')
 const { today, nowIso } = require('../utils/dates')
 const { recordAudit } = require('../utils/audit')
 
@@ -17,10 +16,7 @@ const router = express.Router()
 
 const teacherBaseSchema = z.object({
   name: z.string().trim().min(1, 'Name is required.').max(120),
-  employeeId: z
-    .string()
-    .trim()
-    .regex(/^[A-Za-z0-9-]{3,20}$/, 'Use 3–20 letters, numbers or hyphens for Employee ID.'),
+  employeeId: z.string().trim().optional(),
   departmentId: z.string().trim().optional().default(''),
   designation: z.string().trim().min(1, 'Designation is required.').max(100),
   email: z.string().trim().email('Enter a valid email address.'),
@@ -29,12 +25,7 @@ const teacherBaseSchema = z.object({
 })
 
 const createTeacherSchema = teacherBaseSchema.extend({
-  employeeId: z
-    .string()
-    .trim()
-    .refine((v) => !v || /^[A-Za-z0-9-]{3,20}$/.test(v), 'Use 3–20 letters, numbers or hyphens for Employee ID.')
-    .optional()
-    .default(''),
+  employeeId: accountIdSchema('Faculty ID'),
 })
 
 const SELECT_TEACHER = `
@@ -130,16 +121,15 @@ router.post(
 
     assertDepartmentExists(db, departmentId)
 
-    // Determine employeeId before the transaction so we can hash it asynchronously
-    const employeeId = data.employeeId ? data.employeeId.trim() : nextSequentialLoginId(db, 'teacher')
-    assertUniqueLoginId(db, employeeId)
-    const passwordHash = await bcrypt.hash(employeeId, env.bcryptRounds)
+    const { employeeId } = data
+    const passwordHash = await hashInitialPassword(employeeId)
 
     const id = uid('t')
     const createdDate = today()
     const now = nowIso()
 
     const tx = db.transaction(() => {
+      assertUniqueLoginId(db, employeeId, 'employeeId')
       db.prepare(`
         INSERT INTO users (
           id, login_id, password_hash, role, name, email, phone, department_id, designation,
@@ -165,7 +155,6 @@ router.post(
         employeeId,
         data.designation,
       )
-      syncSequenceFloor(db, 'teacher')
 
       recordAudit(db, {
         actor: req.user,
@@ -177,7 +166,7 @@ router.post(
         ipAddress: req.ip,
       })
     })
-    tx()
+    tx.immediate()
 
     const created = db.prepare(`${SELECT_TEACHER} AND u.id = ?`).get(id)
     res.status(201).json(serializeTeacher(created))
@@ -204,16 +193,15 @@ router.put(
     }
 
     assertDepartmentExists(db, departmentId)
-    assertUniqueLoginId(db, data.employeeId, req.params.id)
+    assertUnchangedId(data.employeeId, existing.employee_id, 'employeeId')
 
     const now = nowIso()
     const tx = db.transaction(() => {
       db.prepare(`
         UPDATE users
-        SET login_id = ?, name = ?, email = ?, phone = ?, department_id = ?, designation = ?, active = ?, updated_at = ?
+        SET name = ?, email = ?, phone = ?, department_id = ?, designation = ?, active = ?, updated_at = ?
         WHERE id = ?
       `).run(
-        data.employeeId,
         data.name,
         data.email,
         data.phone,
@@ -224,8 +212,7 @@ router.put(
         req.params.id,
       )
 
-      db.prepare('UPDATE teachers SET employee_id = ?, designation = ? WHERE user_id = ?').run(
-        data.employeeId,
+      db.prepare('UPDATE teachers SET designation = ? WHERE user_id = ?').run(
         data.designation,
         req.params.id,
       )
@@ -258,7 +245,6 @@ router.delete(
     assertDepartmentAccess(req.user, existing.department_id)
 
     const tx = db.transaction(() => {
-      syncSequenceFloor(db, 'teacher')
       db.prepare('DELETE FROM users WHERE id = ?').run(req.params.id)
       recordAudit(db, {
         actor: req.user,

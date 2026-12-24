@@ -1,4 +1,5 @@
-import { useEffect, useState } from 'react'
+import { Suspense, useEffect, useState } from 'react'
+import LoadingSpinner from '../components/LoadingSpinner'
 import { Outlet, useLocation, useNavigate } from 'react-router-dom'
 import Sidebar from '../components/Sidebar'
 import Topbar from '../components/Topbar'
@@ -27,7 +28,9 @@ export default function DashboardLayout({ role, items }) {
       <div className="backdrop" onClick={() => setDrawer(false)} />
       <div className="main">
         <Topbar onMenu={() => (isMobile() ? setDrawer(true) : setCollapsed((c) => !c))} />
-        <main className="content" key={pathname}><Outlet /></main>
+        <main className="content" key={pathname}>
+          <Suspense fallback={<LoadingSpinner />}><Outlet /></Suspense>
+        </main>
       </div>
     </div>
   )

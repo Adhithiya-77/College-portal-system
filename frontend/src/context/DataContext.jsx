@@ -42,14 +42,14 @@ export function DataProvider({ children }) {
   }, [toast])
 
   // Runs a service call, refreshes state and reports the outcome.
-  const run = useCallback(async (call, message) => {
+  const run = useCallback(async (call, message, onError) => {
     try {
       const next = await call(service)
       if (next) setDb(next)
       if (message) setToast({ text: message })
       return true
     } catch (e) {
-      setToast({ text: e.message, error: true })
+      if (!onError?.(e)) setToast({ text: e.message, error: true })
       return false
     }
   }, [])

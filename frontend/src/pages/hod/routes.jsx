@@ -1,5 +1,5 @@
-import { BarChart3, Bell, BookOpenCheck, CalendarDays, ClipboardCheck, GraduationCap, LayoutDashboard, Megaphone, Presentation, Shapes, UserRound } from 'lucide-react'
-import HodDashboard from './HodDashboard'
+import { lazy } from 'react'
+import { BookOpen, BarChart3, Bell, BookOpenCheck, CalendarDays, ClipboardCheck, GraduationCap, LayoutDashboard, Megaphone, Presentation, Shapes, UserRound } from 'lucide-react'
 import ClassManagement from './ClassManagement'
 import TeacherAttendance from './TeacherAttendance'
 import HodAttendanceReports from './HodAttendanceReports'
@@ -10,8 +10,12 @@ import EventManager from '../../components/management/EventManager'
 import NotificationsPage from '../NotificationsPage'
 import ProfilePage from '../ProfilePage'
 
+const SubjectManagement = lazy(() => import('./SubjectManagement'))
+const HodDashboard = lazy(() => import('./HodDashboard'))
+
 export default [
   { path: 'dashboard', label: 'Dashboard', icon: LayoutDashboard, element: <HodDashboard /> },
+  { path: 'subjects', label: 'Subject Management', icon: BookOpen, element: <SubjectManagement /> },
   { path: 'students', label: 'Student Management', icon: GraduationCap, element: <PeopleManager key="students" type="students" /> },
   { path: 'teachers', label: 'Teacher Management', icon: Presentation, element: <PeopleManager key="teachers" type="teachers" /> },
   { path: 'classes', label: 'Class Management', icon: BookOpenCheck, element: <ClassManagement /> },

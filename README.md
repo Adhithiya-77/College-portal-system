@@ -22,10 +22,12 @@
 
 - [About](#about)
 - [Features](#features)
+- [Academic Management](#academic-management)
 - [Technology Stack](#technology-stack)
 - [Architecture](#architecture)
 - [Project Structure](#project-structure)
 - [User Roles](#user-roles)
+- [Account Creation and Login IDs](#account-creation-and-login-ids)
 - [Installation](#installation)
 - [Environment Setup](#environment-setup)
 - [Running the Application](#running-the-application)
@@ -50,8 +52,12 @@ The application pairs a **React + Vite** single-page frontend with a **Node.js +
 | Module | Summary | Status |
 | --- | --- | --- |
 | Unified Authentication | Single login for Student, Teacher, HOD, and Admin with JWT + `httpOnly` cookie | Implemented |
+| Manual Account IDs | Official student register numbers, faculty IDs and HOD IDs with cross-role duplicate checks | Implemented |
 | Account Activation & Password Policy | Student single-use activation tokens, forced first-login password change, reset tokens | Implemented |
 | Student & Teacher Management | Department-scoped CRUD, search, filtering, and pagination | Implemented |
+| Academic Management | Two-term calendars, semester allocation, progression previews, exclusions, graduation and history | Implemented |
+| Subjects & Faculty | Department catalogues, semester offerings, shared faculty across sections, workload and student rosters | Implemented |
+| Classes & Attendance | Class advisors and co-advisors, class attendance, staff attendance and reports | Implemented |
 | HOD & Department Management | Independent HOD creation, atomic department creation with HOD assignment | Implemented |
 | Announcements | Audience-targeted notices (college, department, year, section, role) with priority & expiry | Implemented |
 | Clubs & Events | College/department clubs with join/leave; events with capacity, deadlines, and cancellation | Implemented |
@@ -60,6 +66,7 @@ The application pairs a **React + Vite** single-page frontend with a **Node.js +
 <details>
 <summary><strong>Student Features</strong></summary>
 
+- **My Academics** shows the student's own allocation, subjects, credits, faculty and previous academic records.
 - **Dashboard:** Overview of visible announcements, upcoming events, registered events, club activities, and unread notifications.
 - **Profile & Password Management:** View personal academic profile (Register Number, Department, Year, Section) and change own password with current-password verification.
 - **Account Activation:** Set initial personal password via a single-use, time-limited cryptographic activation token on `/activate-account`.
@@ -72,6 +79,7 @@ The application pairs a **React + Vite** single-page frontend with a **Node.js +
 <details>
 <summary><strong>Teacher Features</strong></summary>
 
+- **My Subjects** lists assigned offerings, applicable sections, student counts and rosters. Class advisor and attendance permissions are independent.
 - **Dashboard:** Department student count, recent student additions, visible announcements, and department activity feed.
 - **Student Management:** View, add, edit, and delete students within the teacher's assigned department.
 - **Announcements:** Publish announcements targeted to their own department, year, section, or role; edit and delete their own announcements.
@@ -83,6 +91,7 @@ The application pairs a **React + Vite** single-page frontend with a **Node.js +
 <details>
 <summary><strong>HOD Features</strong></summary>
 
+- **Subject Management** lets the HOD maintain a reusable department catalogue, offer subjects, filter assignments, change faculty and review workload and history.
 - **Department Dashboard:** Live department statistics (students, teachers, announcements, clubs, upcoming events) and year-wise student distribution chart.
 - **Department People Management:** Full CRUD for students and teachers strictly within their assigned department, including student activation token reissuance.
 - **Department Announcements:** Create, edit, and delete announcements across their department while viewing college-wide notices addressed to them.
@@ -94,6 +103,7 @@ The application pairs a **React + Vite** single-page frontend with a **Node.js +
 <details>
 <summary><strong>Admin Features</strong></summary>
 
+- **Academic Management** provides calendar setup, term activation, semester counts, progression and graduation controls, academic history and read-only department assignments.
 - **College-Wide Dashboard & Reports:** Live analytics charts (students/teachers by department, user distribution, event statistics) and CSV report export.
 - **Department & HOD Management:** Create HODs independently, create departments with optional atomic HOD assignment (`Assign HOD`), replace or unassign HODs, and prevent deletion of departments with linked records.
 - **College-Wide People & User Management:** Manage all students, teachers, and HODs; activate/deactivate user accounts; issue single-use password reset tokens.
@@ -113,6 +123,47 @@ The application pairs a **React + Vite** single-page frontend with a **Node.js +
 - **Input & HTTP Hardening:** `zod` schema validation, parameterized `better-sqlite3` queries, `helmet` headers, `cors` origin restriction, `Cache-Control: no-store`, and `express-rate-limit` on `/api` and `/api/auth/*`.
 
 </details>
+
+---
+
+## Academic Management
+
+### Academic Workflow
+
+1. The **Admin** opens **Academic Management → Calendar**, adds an academic year with both term ranges and activates the appropriate term. Year ranges cannot overlap. Term dates must fall inside the year, with First Term ending before Second Term begins.
+2. The **HOD** uses **Subject Management → Add subject** to create a department catalogue entry. Codes are unique within a department. **Offer subject** links an entry to an academic year, year of study and valid semester. Archiving stops new offerings while retaining existing ones.
+3. The **HOD** can leave an offering unassigned or choose one active department teacher for every section. Replacing or removing faculty requires confirmation. Assignment history remains available under **Details**. Workload counts offerings once across all sections.
+4. **Teachers** open **My Subjects** to see their classes and rosters. A subject assignment does not grant advisor privileges.
+5. **Students** open **My Academics** to see their own class, semester, subjects and faculty. Subjects match department, academic year and semester automatically. Electives appear alongside other subjects without separate registration.
+6. The **Admin** reviews **Progression**, excludes students who should stay in place, verifies the target classes and confirms the move. **History** shows earlier allocations and who performed each progression.
+
+### Academic calendar validation
+
+Both the form and the API enforce the following order.
+
+`Year start ≤ First Term start ≤ First Term end < Second Term start ≤ Second Term end ≤ Year end`
+
+Date picker limits update when an admin changes a date. The form highlights invalid dates, explains the issue below the affected field and keeps the entered values. The first and second terms cannot share a day. A gap between terms is allowed.
+
+After choosing the year boundaries, **Auto-fill Term Dates** can split the inclusive range into two nearly equal periods. Clicking it replaces the four term dates. The admin can adjust them before saving. Auto-fill is unavailable once First Term is closed.
+
+### Semester allocation
+
+| Year of study | First Term | Second Term |
+| --- | --- | --- |
+| 1 | Semester 1 | Semester 2 |
+| 2 | Semester 3 | Semester 4 |
+| 3 | Semester 5 | Semester 6 |
+| 4 | Semester 7 | Semester 8 |
+
+The college has one active year and term at a time. Semester numbers use `2 × year of study − 2 + term number`. The first activation allocates existing students using their recorded year and section. Students added later enter the active term. Changing the calendar leaves existing allocations in place. The overview counts enabled students allocated to the active term.
+
+### Progression and history
+
+- **First Term → Second Term** keeps the year of study and section. **Second Term → next configured year's First Term** advances Years 1–3. Fourth-year students require a separate graduation confirmation. Dates never trigger promotion or graduation.
+- The preview checks for exactly one active destination class in the same department and section. Resolve missing or ambiguous classes in Class Management or exclude the affected students. Inactive students stay in place. Select an earlier cohort to revisit exclusions.
+- Confirmation rechecks the preview inside a SQLite write transaction. A changed roster or destination requires a new preview. Successful progression advances the calendar if needed. Earlier terms stay closed, and catching up an older cohort cannot rewind the calendar.
+- Student Management shows the semester or graduation status. Once allocated, students change year through Admin progression. Deactivate accounts with academic records to preserve history. Graduates retain their final record and leave active class rosters.
 
 ---
 
@@ -162,7 +213,7 @@ flowchart TD
     UI["React + Vite Frontend (http://localhost:5173)<br/>ProtectedRoute · AuthContext · DataContext · Axios"]
     API["REST API (/api)<br/>Bearer JWT & httpOnly Cookie"]
     MW["Express Middleware<br/>Helmet · CORS · Rate Limiter · Zod · Auth & Dept Scope"]
-    ROUTES["Express Route Modules<br/>Auth · Students · Teachers · HODs · Departments<br/>Announcements · Clubs · Events · Notifications · Admin"]
+    ROUTES["Express Route Modules<br/>Auth · Students · Teachers · HODs · Departments<br/>Academics · Classes · Attendance · Admin<br/>Announcements · Clubs · Events · Notifications"]
     DB["SQLite Database (better-sqlite3)<br/>WAL Mode · Foreign Keys ON · Transactions"]
 
     UI -->|API Requests / Vite Proxy| API
@@ -184,31 +235,32 @@ CampusConnect/
 ├── backend/
 │   ├── src/
 │   │   ├── config/             # Environment variable loading & validation (env.js)
-│   │   ├── db/                 # SQLite connection, schema, initialization, seed data
+│   │   ├── db/                 # SQLite connection, schema, academicSchema.js, initialization
 │   │   ├── middleware/         # JWT auth, role/dept guards, Zod validation, rate limits, error handler
-│   │   ├── routes/             # REST API route handlers (auth, students, teachers, hods, etc.)
-│   │   ├── services/           # Shared business services (peopleService, tokenService)
+│   │   ├── routes/             # REST API handlers including academicRoutes.js
+│   │   ├── services/           # People, tokens, academicService.js and subjectService.js
 │   │   ├── utils/              # Access, audit logging, dates, password policy, serializers
 │   │   ├── app.js              # Express application setup
 │   │   └── server.js           # HTTP server entrypoint
 │   ├── data/                   # Runtime SQLite database directory (campusconnect.db)
-│   ├── tests/                  # Automated backend API & security tests (api.test.js)
+│   ├── tests/                  # api.test.js and academics.test.js
 │   ├── uploads/                # Runtime upload directory
 │   ├── .env.example            # Backend environment template
 │   └── package.json            # Backend scripts and dependencies
 ├── frontend/
 │   ├── public/images/          # Static SVG event and branding assets
 │   ├── src/
-│   │   ├── components/         # Reusable UI, ProtectedRoute, PasswordChangePanel, managers
+│   │   ├── components/         # Shared UI, management forms and academics/AcademicData.jsx
 │   │   ├── context/            # AuthContext (session verification) & DataContext (bootstrap state)
 │   │   ├── data/               # Constants and static definitions
 │   │   ├── layouts/            # DashboardLayout (sidebar, topbar, responsive drawer)
-│   │   ├── pages/              # Role portals (student, teacher, hod, admin) & auth pages
+│   │   ├── pages/              # Role portals including academic pages and auth pages
 │   │   ├── services/           # Axios client (api.js), authService, dataService, access helpers
 │   │   └── styles/             # CSS variables, global, layout, and responsive stylesheets
 │   ├── .env.example            # Frontend environment template
 │   ├── package.json            # Frontend scripts and dependencies
 │   └── vite.config.js          # Vite dev server and /api proxy configuration
+├── scripts/dev.js              # Root development launcher
 ├── .env.example                # Combined environment reference
 ├── .gitignore
 ├── .nvmrc                      # Node 22.24.0
@@ -217,7 +269,7 @@ CampusConnect/
 └── README.md
 ```
 
-- `backend/src/db/`: Manages SQLite WAL connection, schema creation, non-destructive column migrations, environment-driven admin bootstrap, and optional demo data seeding.
+- `backend/src/db/` manages SQLite WAL connections, non-destructive schema migrations and environment-driven admin bootstrap. Demo fixtures are restricted to tests.
 - `backend/src/routes/` & `backend/src/middleware/`: Implements all REST endpoints with JWT authentication, token revocation checks, Zod input validation, and role/department authorization.
 - `frontend/src/`: Preserves the React + Vite portal UI connected to `/api` via `Axios`, `AuthContext`, `DataContext`, and `ProtectedRoute`.
 
@@ -229,9 +281,11 @@ CampusConnect/
 
 | Capability | Student | Teacher | HOD | Admin |
 | --- | --- | --- | --- | --- |
-| Login ID Type | Register Number | Employee ID | Employee ID | Admin ID |
+| Login ID Type | Student Register Number | Faculty ID | HOD ID | Admin ID |
 | View Own Profile & Change Password | Yes | Yes | Yes | Yes |
 | Manage Students | No | Own Department | Own Department | All Departments |
+| Academic Calendar & Progression | Own allocation | Assigned subjects | View calendar | Manage |
+| Subjects & Faculty | Own subjects | Own assignments and rosters | Manage own department | Read all departments |
 | Manage Teachers | No | No | Own Department | All Departments |
 | Manage HODs & Departments | No | No | No | All |
 | Activate / Deactivate Accounts | No | No | No | All (except self) |
@@ -239,6 +293,24 @@ CampusConnect/
 | Manage Clubs & Events | View / Join / Register | View Dept | Own Department | All |
 | Notifications | Own / Targeted | Own / Targeted | Own / Targeted | Own / Targeted |
 | Dashboard Stats & Audit Logs | Own Stats | Dept Stats | Dept Stats & Logs | System Stats & Logs |
+
+---
+
+## Account Creation and Login IDs
+
+Enter the official identifier when creating an account. Check the spelling and leading zeros before saving. Login IDs are read-only after creation, and existing accounts retain their identifiers.
+
+| Form | Required field | API field | Who can create |
+| --- | --- | --- | --- |
+| Add Student | Student Register Number | `registerNo` | Admin, HOD or Teacher within existing department permissions |
+| Add Teacher | Faculty ID | `employeeId` | Admin or the department HOD |
+| Add HOD | HOD ID | `employeeId` | Admin |
+
+- Send IDs as strings, including numeric register numbers. The portal trims surrounding whitespace and preserves leading zeros and letter case. IDs can contain up to 20 letters, digits and hyphens, with at least one letter or digit. No role prefix is required.
+- All roles share a case-insensitive login ID check, including Admin. A duplicate or missing ID produces an error beside the field. The account's stored role determines access.
+- **Students** receive a single-use activation token or link. Open `/activate-account`, set a personal password and sign in with the assigned register number. Authorized staff can reissue a token while the account is pending.
+- **Teachers and HODs** use their assigned ID as the initial password, matching its saved case. The first sign-in requires a password change. The Admin can create an HOD independently and assign them later in Department Management.
+- **Admins** continue to use their existing credentials. Internal user keys remain separate from login IDs and continue to link classes, faculty assignments, academic records and attendance.
 
 ---
 
@@ -261,7 +333,7 @@ npm -v
 From the repository root, install dependencies for the root, `frontend`, and `backend` workspaces in one command:
 
 ```bash
-git clone <repository-url>
+git clone <repository-url> CampusConnect
 cd CampusConnect
 npm install
 ```
@@ -344,7 +416,14 @@ Student accounts created through the portal remain pending until the student ent
 
 - `departments` (`id` PK, `code` UNIQUE, `name`, `description`, `hod_id` UNIQUE, `status`, `created_at`, `updated_at`)
 - `users` (`id` PK, `login_id` UNIQUE, `password_hash`, `role`, `name`, `email`, `phone`, `department_id` FK -> `departments.id`, `designation`, `active`, `account_status`, `account_activated_at`, `must_change_password`, `password_changed_at`, `created_at`, `updated_at`)
-- `students` (`user_id` PK/FK -> `users.id` ON DELETE CASCADE, `register_no` UNIQUE, `year`, `section`)
+- `classes` stores department, year of study, section, advisor, co-advisor and archive status. Attendance retains the original class reference.
+- `students` (`user_id` PK/FK -> `users.id` ON DELETE CASCADE, `register_no` UNIQUE, `year`, `section`, `class_id` FK -> `classes.id`)
+- `academic_years` stores both mandatory term date ranges. A partial unique index permits only one row with a non-null `active_term` (1 or 2).
+- `subjects` holds the department catalogue. `subject_offerings` references a subject and year, stores term and study year, and generates the semester. A unique key prevents duplicate offerings. Closed terms retain a snapshot of catalogue details.
+- `faculty_assignments` links offerings to teachers with assignment and end timestamps. A partial unique index allows one open assignment per offering.
+- `student_academic_records` links students, departments, academic years and classes. Each record retains the section, class name, term, year of study, generated semester and status. Only one current or final record is allowed per student.
+- `academic_progressions` links the previous record to the new record, acting admin and timestamp. Graduation closes the final record without a successor. Each source record can progress only once.
+- `student_attendance`, `teacher_attendance` and `hod_attendance` remain independent of subject offerings. Progression leaves existing attendance rows unchanged.
 - `teachers` (`user_id` PK/FK -> `users.id` ON DELETE CASCADE, `employee_id` UNIQUE, `designation`)
 - `account_tokens` (`id` PK, `user_id` FK -> `users.id`, `token_hash` UNIQUE, `purpose`, `expires_at`, `used_at`, `invalidated_at`, `created_by`, `created_at`)
 - `announcements` (`id` PK, `title`, `description`, `author_id` FK -> `users.id`, `creator_role`, `department_id` FK, `target_*`, `important`, `date`, `expiry_date`, `status`)
@@ -393,6 +472,23 @@ Authentication: `Authorization: Bearer <jwt>` and/or `httpOnly` `cc_token` cooki
 | `POST` | `/admin/users/:id/reset-token` | Admin | Issue single-use password reset token |
 | `GET` | `/admin/activity-logs` | Admin | System-wide audit logs |
 
+### Academic Management
+
+| Method | Endpoint | Access | Description |
+| --- | --- | --- | --- |
+| `GET` | `/academics/overview` | Admin | Calendar, semester counts, allocations and progression history |
+| `POST` / `PUT` | `/academics/years` / `/academics/years/:id` | Admin | Configure a year and both term ranges |
+| `POST` | `/academics/years/:id/activate` | Admin | Activate term 1 or 2 with explicit confirmation |
+| `POST` | `/academics/progression/preview` | Admin | Inspect a source year, term and target year, including class checks |
+| `POST` | `/academics/progression/confirm` | Admin | Submit the preview version, exclusions, confirmation and graduation consent |
+| `GET` | `/academics/subjects?departmentId=…` | HOD (own), Admin | Catalogue, offerings, eligible faculty, workload and assignment history |
+| `POST` / `PUT` | `/academics/subjects` / `/academics/subjects/:id` | HOD | Create or edit a department subject |
+| `POST` | `/academics/subjects/:id/archive` | HOD | Retire a catalogue entry |
+| `POST` | `/academics/offerings` | HOD | Offer a subject with optional faculty |
+| `PUT` | `/academics/offerings/:id/faculty` | HOD | Assign, replace or remove faculty with the previous assignment ID for changes |
+| `GET` | `/academics/my-subjects` | Teacher | Own assigned subjects with sections and student rosters |
+| `GET` | `/academics/me` | Student | Own current allocation, subjects, faculty and academic history |
+
 ### Students, Teachers, HODs, Users & Departments
 | Method | Endpoint | Access | Description |
 | --- | --- | --- | --- |
@@ -431,6 +527,7 @@ npm run build   # Builds frontend production bundle via Vite
 
 The backend test suite in `backend/tests/api.test.js` runs against an isolated temporary SQLite database and covers:
 - Environment-based Admin initialization and unified 4-role login
+- Manual account creation and login, leading zeros, whitespace trimming, ID searches, immutable IDs, concurrent duplicate requests and case-insensitive uniqueness across roles
 - Unauthenticated request rejection (`401`), `Cache-Control: no-store`, tampered JWT rejection, and JWT revocation on logout
 - Teacher department scoping and announcement ownership restrictions
 - HOD department isolation, event capacity enforcement, and cancellation notifications
@@ -438,6 +535,11 @@ The backend test suite in `backend/tests/api.test.js` runs against an isolated t
 - Student pagination/filtering, club join/leave/duplicate checks, expired announcement filtering, event registration deadlines, and notification CRUD
 - Single-use student activation tokens, expired/reused token rejection, forced first-login password changes, and token renewal
 - Independent HOD creation, atomic department creation with `hodId` assignment, transaction rollback on conflict, and HOD replacement/removal
+- Class management, advisor attendance, teacher and HOD attendance, reports and preservation of attendance history
+
+`backend/tests/academics.test.js` uses a separate temporary SQLite database. It checks empty states, reversed and overlapping dates, year boundaries, field-specific validation, date picker bounds and leap-day auto-fill. It also covers all eight semesters, department isolation, duplicate prevention, faculty eligibility and history, cross-section rosters, student and class changes, exclusions, graduation consent, stale previews, transaction rollback and history preservation.
+
+**Verified for the manual ID and calendar update** — All 32 tests passed across both suites. The Vite production build succeeded. The root development launcher served the frontend and API, including an authenticated Admin overview through the Vite proxy, using a temporary database. Browser interaction was not tested.
 
 *Note: No lint script is currently configured in the root or workspace `package.json` files.*
 
@@ -462,7 +564,9 @@ The backend test suite in `backend/tests/api.test.js` runs against an isolated t
 
 The following modules are planned for future releases and are not yet implemented in the current codebase:
 
-- **Attendance Management:** Class-wise student attendance tracking and percentage reports.
+- **Subject-wise Attendance** will link attendance to semester offerings.
+- **Examination and Result Management** will track exams, marks and published results.
+- **Academic Analytics** will report on academic performance across terms.
 - **Timetable Management:** Department and section schedule builder for faculty and students.
 - **Assignment Management:** Faculty assignment publishing and student submission tracking.
 - **Internal Marks Management:** Assessment mark entry, moderation, and student grade views.

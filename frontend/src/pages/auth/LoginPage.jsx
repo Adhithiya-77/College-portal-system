@@ -90,7 +90,7 @@ export default function LoginPage() {
         <form className="login-form" onSubmit={submit} autoComplete="off" noValidate>
           <div className="login-mobile-logo"><Logo /></div>
           <h1>Sign in</h1>
-          <p className="muted">Use your Register Number, Employee ID or Admin ID.</p>
+          <p className="muted">Use your student register number, Faculty ID, HOD ID or Admin ID.</p>
           {sessionNotice && !errors.form && <div className="alert" role="status">{sessionNotice}</div>}
           {errors.form && <div className="alert" role="alert">{errors.form}</div>}
 

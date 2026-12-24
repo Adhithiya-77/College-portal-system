@@ -1,5 +1,6 @@
 const express = require('express')
 const { getDb } = require('../db/connection')
+const { SELECT_STUDENT } = require('../services/peopleService')
 const { authenticate, authorizeRoles } = require('../middleware/auth')
 const { asyncHandler } = require('../utils/errors')
 const { matchesTarget } = require('../utils/access')
@@ -36,19 +37,19 @@ router.get(
     let students = []
     if (user.role === 'admin') {
       students = db
-        .prepare("SELECT u.*, s.register_no, s.year, s.section, s.class_id FROM users u JOIN students s ON s.user_id = u.id WHERE u.role = 'student' ORDER BY u.created_at DESC, u.name ASC")
+        .prepare(`${SELECT_STUDENT} ORDER BY u.created_at DESC, u.name ASC`)
         .all()
         .map(serializeStudent)
     } else if (user.role === 'hod' || user.role === 'teacher') {
       students = deptId
         ? db
-            .prepare("SELECT u.*, s.register_no, s.year, s.section, s.class_id FROM users u JOIN students s ON s.user_id = u.id WHERE u.role = 'student' AND u.department_id = ? ORDER BY u.created_at DESC, u.name ASC")
+            .prepare(`${SELECT_STUDENT} AND u.department_id = ? ORDER BY u.created_at DESC, u.name ASC`)
             .all(deptId)
             .map(serializeStudent)
         : []
     } else {
       const own = db
-        .prepare("SELECT u.*, s.register_no, s.year, s.section, s.class_id FROM users u JOIN students s ON s.user_id = u.id WHERE u.id = ?")
+        .prepare(`${SELECT_STUDENT} AND u.id = ?`)
         .get(user.id)
       students = own ? [serializeStudent(own)] : []
     }

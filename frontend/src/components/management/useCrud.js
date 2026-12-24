@@ -9,8 +9,8 @@ export function useCrud(collection, noun) {
   const [editing, setEditing] = useState(null) // {} = new record
   const [deleting, setDeleting] = useState(null)
 
-  const save = async (record, onSaved) => {
-    const ok = await run((s) => s.saveRecord(collection, record, user, onSaved), `${noun} ${record.id ? 'updated' : 'added'}`)
+  const save = async (record, onSaved, onError) => {
+    const ok = await run((s) => s.saveRecord(collection, record, user, onSaved), `${noun} ${record.id ? 'updated' : 'added'}`, onError)
     if (ok) setEditing(null)
     return ok
   }

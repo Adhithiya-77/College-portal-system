@@ -1,15 +1,14 @@
 const express = require('express')
-const bcrypt = require('bcrypt')
 const { z } = require('zod')
-const env = require('../config/env')
 const { getDb } = require('../db/connection')
 const { authenticate, authorizeRoles } = require('../middleware/auth')
 const { validateBody } = require('../middleware/validate')
-const { assertUniqueLoginId, assertDepartmentExists, assignHodToDepartment } = require('../services/peopleService')
+const {
+  accountIdSchema, hashInitialPassword, assertUniqueLoginId, assertUnchangedId, assertDepartmentExists, assignHodToDepartment,
+} = require('../services/peopleService')
 const { AppError, asyncHandler } = require('../utils/errors')
 const { serializeHod } = require('../utils/serializers')
 const { uid } = require('../utils/ids')
-const { nextSequentialLoginId, syncSequenceFloor } = require('../utils/idGenerator')
 const { today, nowIso } = require('../utils/dates')
 const { recordAudit } = require('../utils/audit')
 
@@ -17,10 +16,7 @@ const router = express.Router()
 
 const hodBaseSchema = z.object({
   name: z.string().trim().min(1, 'Name is required.').max(120),
-  employeeId: z
-    .string()
-    .trim()
-    .regex(/^[A-Za-z0-9-]{3,20}$/, 'Use 3–20 letters, numbers or hyphens for Employee ID.'),
+  employeeId: z.string().trim().optional(),
   departmentId: z.string().trim().optional(),
   designation: z.string().trim().min(1, 'Designation is required.').max(100),
   email: z.string().trim().email('Enter a valid email address.'),
@@ -29,12 +25,7 @@ const hodBaseSchema = z.object({
 })
 
 const createHodSchema = hodBaseSchema.extend({
-  employeeId: z
-    .string()
-    .trim()
-    .refine((v) => !v || /^[A-Za-z0-9-]{3,20}$/.test(v), 'Use 3–20 letters, numbers or hyphens for Employee ID.')
-    .optional()
-    .default(''),
+  employeeId: accountIdSchema('HOD ID'),
 })
 
 router.use(authenticate)
@@ -73,7 +64,10 @@ router.get(
             .all()
       return res.json(rows.map(serializeHod))
     }
-    const rows = db.prepare("SELECT * FROM users WHERE role = 'hod' ORDER BY created_at DESC, name ASC").all()
+    const search = String(req.query.search || '').trim()
+    const rows = db.prepare(`SELECT * FROM users WHERE role = 'hod'
+      AND (name LIKE @term OR login_id LIKE @term OR email LIKE @term OR phone LIKE @term)
+      ORDER BY created_at DESC, name ASC`).all({ term: `%${search}%` })
     res.json(rows.map(serializeHod))
   }),
 )
@@ -100,23 +94,21 @@ router.post(
     const data = req.body
     const db = getDb()
 
-    // Determine employeeId before the transaction so we can hash it asynchronously
-    const employeeId = data.employeeId ? data.employeeId.trim() : nextSequentialLoginId(db, 'hod')
-    assertUniqueLoginId(db, employeeId)
-    const passwordHash = await bcrypt.hash(employeeId, env.bcryptRounds)
+    const { employeeId } = data
+    const passwordHash = await hashInitialPassword(employeeId)
 
     const id = uid('h')
     const createdDate = today()
     const now = nowIso()
 
     const tx = db.transaction(() => {
+      assertUniqueLoginId(db, employeeId, 'employeeId')
       db.prepare(`
         INSERT INTO users (
           id, login_id, password_hash, role, name, email, phone, department_id, designation,
           active, account_status, account_activated_at, must_change_password, created_at, updated_at
         ) VALUES (?, ?, ?, 'hod', ?, ?, ?, NULL, ?, ?, 'active', ?, 1, ?, ?)
       `).run(id, employeeId, passwordHash, data.name, data.email, data.phone, data.designation, data.active === false ? 0 : 1, now, createdDate, now)
-      syncSequenceFloor(db, 'hod')
 
       recordAudit(db, {
         actor: req.user,
@@ -128,7 +120,7 @@ router.post(
         ipAddress: req.ip,
       })
     })
-    tx()
+    tx.immediate()
 
     const created = db.prepare('SELECT * FROM users WHERE id = ?').get(id)
     res.status(201).json(serializeHod(created))
@@ -146,16 +138,15 @@ router.put(
     const existing = db.prepare("SELECT * FROM users WHERE role = 'hod' AND id = ?").get(req.params.id)
     if (!existing) throw new AppError(404, 'HOD not found.')
 
-    assertUniqueLoginId(db, data.employeeId, req.params.id)
+    assertUnchangedId(data.employeeId, existing.login_id, 'employeeId')
     const now = nowIso()
 
     const tx = db.transaction(() => {
       db.prepare(`
         UPDATE users
-        SET login_id = ?, name = ?, email = ?, phone = ?, designation = ?, active = ?, updated_at = ?
+        SET name = ?, email = ?, phone = ?, designation = ?, active = ?, updated_at = ?
         WHERE id = ?
       `).run(
-        data.employeeId,
         data.name,
         data.email,
         data.phone,
@@ -199,7 +190,6 @@ router.delete(
 
     const now = nowIso()
     const tx = db.transaction(() => {
-      syncSequenceFloor(db, 'hod')
       db.prepare('UPDATE departments SET hod_id = NULL, updated_at = ? WHERE hod_id = ?').run(now, req.params.id)
       db.prepare('DELETE FROM users WHERE id = ?').run(req.params.id)
       recordAudit(db, {

@@ -1,3 +1,5 @@
+const { ACADEMIC_SQL } = require('./academicSchema')
+
 const SCHEMA_SQL = `
 CREATE TABLE IF NOT EXISTS departments (
   id TEXT PRIMARY KEY,
@@ -311,8 +313,11 @@ function ensureColumns(db) {
 }
 
 function applySchema(db) {
-  db.exec(SCHEMA_SQL)
-  ensureColumns(db)
+  db.transaction(() => {
+    db.exec(SCHEMA_SQL)
+    ensureColumns(db)
+    db.exec(ACADEMIC_SQL)
+  })()
 }
 
 module.exports = { applySchema, SCHEMA_SQL }

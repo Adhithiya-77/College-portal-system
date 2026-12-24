@@ -3,25 +3,20 @@ const { z } = require('zod')
 const { getDb } = require('../db/connection')
 const { authenticate, authorizeRoles, assertDepartmentAccess } = require('../middleware/auth')
 const { validateBody } = require('../middleware/validate')
-const { assertUniqueLoginId, assertDepartmentExists } = require('../services/peopleService')
+const { SELECT_STUDENT, accountIdSchema, assertUniqueLoginId, assertUnchangedId, assertDepartmentExists } = require('../services/peopleService')
 const { issueAccountToken } = require('../services/tokenService')
 const { AppError, asyncHandler } = require('../utils/errors')
 const { serializeStudent } = require('../utils/serializers')
 const { uid } = require('../utils/ids')
-const { nextSequentialLoginId, syncSequenceFloor } = require('../utils/idGenerator')
 const { today, nowIso } = require('../utils/dates')
 const { recordAudit } = require('../utils/audit')
+const { syncAllocations } = require('../services/academicService')
 
 const router = express.Router()
 
 const studentSchema = z.object({
   name: z.string().trim().min(1, 'Name is required.').max(120),
-  registerNo: z
-    .string()
-    .trim()
-    .refine((v) => !v || /^[A-Za-z0-9-]{3,20}$/.test(v), 'Use 3–20 letters, numbers or hyphens for Register Number.')
-    .optional()
-    .default(''),
+  registerNo: z.string().trim().optional(),
   departmentId: z.string().trim().optional().default(''),
   year: z.enum(['1', '2', '3', '4'], { errorMap: () => ({ message: 'Year must be 1, 2, 3, or 4.' }) }),
   section: z.enum(['A', 'B', 'C'], { errorMap: () => ({ message: 'Section must be A, B, or C.' }) }),
@@ -29,13 +24,6 @@ const studentSchema = z.object({
   phone: z.string().trim().regex(/^[0-9]{10,15}$/, 'Enter a valid 10–15 digit phone number.'),
   active: z.boolean().optional(),
 })
-
-const SELECT_STUDENT = `
-  SELECT u.*, s.register_no, s.year, s.section, s.class_id
-  FROM users u
-  JOIN students s ON s.user_id = u.id
-  WHERE u.role = 'student'
-`
 
 router.use(authenticate)
 
@@ -117,7 +105,7 @@ router.get(
 router.post(
   '/',
   authorizeRoles('admin', 'hod', 'teacher'),
-  validateBody(studentSchema),
+  validateBody(studentSchema.extend({ registerNo: accountIdSchema('Student Register Number') })),
   asyncHandler(async (req, res) => {
     const data = req.body
     const db = getDb()
@@ -138,8 +126,8 @@ router.post(
     let issuedToken
 
     const tx = db.transaction(() => {
-      const registerNo = data.registerNo ? data.registerNo.trim() : nextSequentialLoginId(db, 'student')
-      assertUniqueLoginId(db, registerNo)
+      const { registerNo } = data
+      assertUniqueLoginId(db, registerNo, 'registerNo')
       db.prepare(`
         INSERT INTO users (
           id, login_id, password_hash, role, name, email, phone, department_id, designation,
@@ -158,7 +146,7 @@ router.post(
         data.section,
         matchedClass?.id || null,
       )
-      syncSequenceFloor(db, 'student')
+      syncAllocations(db, id)
 
       issuedToken = issueAccountToken(db, {
         userId: id,
@@ -176,7 +164,7 @@ router.post(
         ipAddress: req.ip,
       })
     })
-    tx()
+    tx.immediate()
 
     const created = db.prepare(`${SELECT_STUDENT} AND u.id = ?`).get(id)
     res.status(201).json({
@@ -248,16 +236,21 @@ router.put(
     }
 
     assertDepartmentExists(db, departmentId)
-    assertUniqueLoginId(db, data.registerNo, req.params.id)
+    assertUnchangedId(data.registerNo, existing.register_no, 'registerNo')
+    if (existing.academic_status && existing.year !== data.year) {
+      throw new AppError(409, 'Use Academic Progression to change the year of an allocated student.')
+    }
+    if (existing.academic_status === 'graduated' && (departmentId !== existing.department_id || data.section !== existing.section)) {
+      throw new AppError(409, 'Graduated students retain their final allocation.')
+    }
 
     const now = nowIso()
     const tx = db.transaction(() => {
       db.prepare(`
         UPDATE users
-        SET login_id = ?, name = ?, email = ?, phone = ?, department_id = ?, active = ?, updated_at = ?
+        SET name = ?, email = ?, phone = ?, department_id = ?, active = ?, updated_at = ?
         WHERE id = ?
       `).run(
-        data.registerNo,
         data.name,
         data.email,
         data.phone,
@@ -271,14 +264,14 @@ router.put(
         .prepare("SELECT id FROM classes WHERE status = 'active' AND department_id = ? AND year = ? AND section = ? LIMIT 1")
         .get(departmentId, data.year, data.section)
 
-      db.prepare('UPDATE students SET register_no = ?, year = ?, section = ?, class_id = ? WHERE user_id = ?').run(
-        data.registerNo,
+      db.prepare('UPDATE students SET year = ?, section = ?, class_id = ? WHERE user_id = ?').run(
         data.year,
         data.section,
         matchedClass?.id || null,
         req.params.id,
       )
 
+      syncAllocations(db, existing.id)
       recordAudit(db, {
         actor: req.user,
         action: 'UPDATE',
@@ -306,8 +299,10 @@ router.delete(
 
     assertDepartmentAccess(req.user, existing.department_id)
 
+    if (db.prepare('SELECT 1 FROM student_academic_records WHERE student_id=?').get(existing.id)) {
+      throw new AppError(409, 'Academic records must be retained. Deactivate this student instead.')
+    }
     const tx = db.transaction(() => {
-      syncSequenceFloor(db, 'student')
       db.prepare('DELETE FROM users WHERE id = ?').run(req.params.id)
       recordAudit(db, {
         actor: req.user,

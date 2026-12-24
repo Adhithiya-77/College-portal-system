@@ -1,15 +1,35 @@
 const bcrypt = require('bcrypt')
+const { z } = require('zod')
 const env = require('../config/env')
 const { AppError } = require('../utils/errors')
 const { nowIso } = require('../utils/dates')
 
-function assertUniqueLoginId(db, loginId, excludeUserId = null) {
-  const existing = excludeUserId
-    ? db.prepare('SELECT id FROM users WHERE login_id = ? AND id != ?').get(loginId, excludeUserId)
-    : db.prepare('SELECT id FROM users WHERE login_id = ?').get(loginId)
+const SELECT_STUDENT = `
+  SELECT u.*, s.register_no, s.year, s.section, s.class_id, r.status AS academic_status, r.semester
+  FROM users u JOIN students s ON s.user_id = u.id
+  LEFT JOIN student_academic_records r ON r.student_id = s.user_id AND r.status IN ('active','graduated')
+  WHERE u.role = 'student'
+`
 
-  if (existing) {
-    throw new AppError(409, `The ID "${loginId}" is already in use.`)
+function accountIdSchema(label) {
+  const required = `${label} is required.`
+  return z.string({ required_error: required, invalid_type_error: `${label} must be text.` })
+    .trim().min(1, required).max(20, `${label} cannot exceed 20 characters.`)
+    .regex(/^(?=.*[A-Za-z0-9])[A-Za-z0-9-]+$/, 'Use letters, numbers and hyphens, with at least one letter or number.')
+}
+
+// Run under the creation transaction's write lock, after any asynchronous hashing.
+function assertUniqueLoginId(db, loginId, field) {
+  if (db.prepare('SELECT 1 FROM users WHERE login_id = ?').get(loginId)) {
+    const message = 'This login ID is already in use. Enter a different ID.'
+    throw new AppError(409, message, [{ path: [field], message }])
+  }
+}
+
+function assertUnchangedId(provided, existing, field) {
+  if (provided !== undefined && provided !== existing) {
+    const message = 'Account IDs cannot be changed after creation.'
+    throw new AppError(400, message, [{ path: [field], message }])
   }
 }
 
@@ -62,6 +82,9 @@ async function hashInitialPassword(loginId) {
 }
 
 module.exports = {
+  SELECT_STUDENT,
+  accountIdSchema,
+  assertUnchangedId,
   assertUniqueLoginId,
   assertDepartmentExists,
   assignHodToDepartment,

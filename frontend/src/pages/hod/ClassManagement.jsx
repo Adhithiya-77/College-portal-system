@@ -43,7 +43,7 @@ export default function ClassManagement() {
 
   const fields = [
     { name: 'name', label: 'Class Name', wide: true },
-    { name: 'year', label: 'Academic Year', type: 'select', options: YEARS },
+    { name: 'year', label: 'Year of Study', type: 'select', options: YEARS },
     { name: 'section', label: 'Section', type: 'select', options: SECTIONS.map((s) => ({ value: s, label: s })) },
     {
       name: 'advisorId',
@@ -128,7 +128,7 @@ export default function ClassManagement() {
         <ConfirmationDialog
           title="Delete / Archive Class"
           confirmLabel="Confirm"
-          message={`Remove "${deleting.name}"? Classes with existing attendance records will be safely archived to preserve history.`}
+          message={`Remove "${deleting.name}"? Classes with attendance or academic records will be archived to preserve history.`}
           onConfirm={async () => {
             await run(async () => {
               const res = await removeClass(deleting.id)

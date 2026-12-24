@@ -7,15 +7,30 @@ const patterns = {
 }
 
 // fields: [{ name, label, type, options, required (default true), show(values), validate(value, values) }]
-export default function RecordForm({ fields, initial, onSubmit, onCancel, submitLabel = 'Save' }) {
+export default function RecordForm({ fields, initial, onSubmit, onCancel, submitLabel = 'Save', validate, children }) {
   const [values, setValues] = useState(() => Object.fromEntries(fields.map((f) => [f.name, initial?.[f.name] ?? ''])))
   const [errors, setErrors] = useState({})
   const [busy, setBusy] = useState(false)
   const shown = fields.filter((f) => !f.show || f.show(values))
+  const liveErrors = validate?.(values) || {}
 
-  const change = (name, value) => {
-    setValues((v) => ({ ...v, [name]: value }))
-    setErrors((e) => ({ ...e, [name]: undefined }))
+  const update = (patch) => {
+    setValues((v) => ({ ...v, ...patch }))
+    setErrors((current) => Object.fromEntries(Object.entries(current).filter(([key]) => !(key in patch))))
+  }
+  const change = (name, value) => update({ [name]: value })
+
+  const showFieldErrors = (error) => {
+    const issues = error.response?.data?.errors
+    if (!Array.isArray(issues)) return false
+    const found = {}
+    for (const issue of issues) {
+      const key = issue.path?.[0]
+      if (shown.some(f => f.name === key)) found[key] ??= issue.message
+    }
+    if (!Object.keys(found).length) return false
+    setErrors(found)
+    return true
   }
 
   const submit = async (e) => {
@@ -33,10 +48,10 @@ export default function RecordForm({ fields, initial, onSubmit, onCancel, submit
       if (!found[f.name]) delete found[f.name]
     }
     setErrors(found)
-    if (Object.keys(found).length) return
+    if (Object.keys(found).length || Object.keys(liveErrors).length) return
     setBusy(true)
     try {
-      await onSubmit(clean)
+      await onSubmit(clean, showFieldErrors)
     } finally {
       setBusy(false)
     }
@@ -46,8 +61,9 @@ export default function RecordForm({ fields, initial, onSubmit, onCancel, submit
     <form className="form-grid" onSubmit={submit} noValidate>
       {shown.map((f) => (
         <FormInput key={f.name} name={f.name} label={f.label} type={f.type} options={f.options} emptyLabel={f.emptyLabel} wide={f.wide} hint={f.hint}
-          disabled={f.disabled} value={values[f.name]} error={errors[f.name]} onChange={change} />
+          {...f.inputProps?.(values)} disabled={f.disabled} value={values[f.name]} error={liveErrors[f.name] || errors[f.name]} onChange={change} />
       ))}
+      {children?.(values, update)}
       <div className="form-actions wide">
         <button type="button" className="btn" onClick={onCancel}>Cancel</button>
         <button className="btn btn-gold" disabled={busy}>{busy ? 'Saving…' : submitLabel}</button>

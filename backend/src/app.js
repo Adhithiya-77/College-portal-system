@@ -20,6 +20,7 @@ const dashboardRoutes = require('./routes/dashboardRoutes')
 const adminRoutes = require('./routes/adminRoutes')
 const classRoutes = require('./routes/classRoutes')
 const attendanceRoutes = require('./routes/attendanceRoutes')
+const academicRoutes = require('./routes/academicRoutes')
 
 function isLocalViteOrigin(origin) {
   if (env.nodeEnv === 'production') return false
@@ -79,6 +80,7 @@ function createApp() {
   app.use('/api/notifications', notificationRoutes)
   app.use('/api/classes', classRoutes)
   app.use('/api/attendance', attendanceRoutes)
+  app.use('/api/academics', academicRoutes)
   app.use('/api/admin', adminRoutes)
   app.use('/api', dashboardRoutes)
 

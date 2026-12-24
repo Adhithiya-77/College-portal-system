@@ -6,7 +6,8 @@ export default function FormInput({ label, name, type = 'text', value, onChange,
   const id = `f-${name}`
   const isPassword = type === 'password'
   const inputType = isPassword ? (show ? 'text' : 'password') : type
-  const common = { id, name, value, 'aria-invalid': !!error, onChange: (e) => onChange(name, e.target.value), ...rest }
+  const common = { id, name, value, 'aria-invalid': !!error, 'aria-describedby': error ? id + '-error' : undefined,
+    onChange: (e) => onChange(name, e.target.value), ...rest }
 
   let control
   if (type === 'select') {
@@ -35,7 +36,7 @@ export default function FormInput({ label, name, type = 'text', value, onChange,
     <div className={`field ${wide || type === 'textarea' ? 'wide' : ''}`}>
       <label htmlFor={id}>{label}</label>
       {control}
-      {error ? <small className="error">{error}</small> : hint && <small>{hint}</small>}
+      {error ? <small id={id + '-error'} className="error" role="alert">{error}</small> : hint && <small>{hint}</small>}
     </div>
   )
 }

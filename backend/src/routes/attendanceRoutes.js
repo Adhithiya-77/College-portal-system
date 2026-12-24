@@ -179,6 +179,7 @@ router.post(
           FROM users u
           JOIN students s ON s.user_id = u.id
           WHERE u.role = 'student' AND u.active = 1
+            AND NOT EXISTS (SELECT 1 FROM student_academic_records r WHERE r.student_id=s.user_id AND r.status='graduated')
             AND (s.class_id = ? OR (s.class_id IS NULL AND u.department_id = ? AND s.year = ? AND s.section = ?))
         `)
         .all(cls.id, cls.department_id, cls.year, cls.section)
