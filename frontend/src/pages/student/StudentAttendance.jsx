@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import { CalendarCheck, CheckCircle2, Percent, XCircle } from 'lucide-react'
+import { LeaveBadge, LeaveTotals } from '../../components/AttendanceLeave'
 import PageHeader from '../../components/PageHeader'
 import StatCard from '../../components/StatCard'
 import DataTable from '../../components/DataTable'
@@ -35,11 +36,13 @@ export default function StudentAttendance() {
         <StatCard label="Attendance Percentage" value={`${summary.percentage}%`} icon={Percent} />
       </div>
 
+      <LeaveTotals totals={summary} />
       <DataTable
         rows={loading ? [] : history}
         emptyTitle={loading ? 'Loading attendance…' : 'No attendance records yet'}
         columns={[
           { key: 'date', label: 'Date', render: (r) => formatDate(r.attendanceDate) },
+          { key: 'leave', label: 'Leave', render: (r) => <LeaveBadge indicator={r.indicator} /> },
           { key: 'cls', label: 'Class', render: (r) => r.className || '—' },
           {
             key: 'status',

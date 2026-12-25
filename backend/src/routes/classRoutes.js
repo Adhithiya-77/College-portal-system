@@ -286,7 +286,9 @@ router.delete(
     assertDepartmentAccess(req.user, existing.department_id)
 
     const hasHistory = Boolean(db.prepare(`SELECT 1 FROM student_attendance WHERE class_id = ?
-      UNION ALL SELECT 1 FROM student_academic_records WHERE class_id = ? LIMIT 1`).get(req.params.id, req.params.id))
+      UNION ALL SELECT 1 FROM student_academic_records WHERE class_id = ?
+      UNION ALL SELECT 1 FROM leave_requests WHERE class_id = ? OR closed_class_id = ? LIMIT 1`)
+      .get(req.params.id, req.params.id, req.params.id, req.params.id))
     const now = nowIso()
 
     const tx = db.transaction(() => {

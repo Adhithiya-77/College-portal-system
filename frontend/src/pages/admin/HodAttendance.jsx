@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
-import { CalendarCheck, CheckCheck, CheckCircle2, ClipboardCheck, Percent, XCircle } from 'lucide-react'
+import { CalendarCheck, CheckCircle2, Percent, XCircle } from 'lucide-react'
+import { LeaveBadge, useAttendanceLeave, LeaveTotals } from '../../components/AttendanceLeave'
 import PageHeader from '../../components/PageHeader'
 import Panel from '../../components/Panel'
 import StatCard from '../../components/StatCard'
@@ -17,7 +18,6 @@ export default function HodAttendance() {
   const [history, setHistory] = useState([])
   const [summary, setSummary] = useState({ totals: { workingDays: 0, presentDays: 0, absentDays: 0, percentage: 0 }, items: [] })
   const [filterDate, setFilterDate] = useState('')
-  const [statuses, setStatuses] = useState({})
   const [confirming, setConfirming] = useState(false)
   const [loading, setLoading] = useState(true)
 
@@ -38,30 +38,21 @@ export default function HodAttendance() {
     loadData()
   }, [])
 
-  useEffect(() => {
-    const init = {}
-    for (const h of activeHods) init[h.id] = 'present'
-    setStatuses(init)
-  }, [db.hods.length, date])
-
   const existingForDate = history.filter((r) => r.attendanceDate === date)
   const alreadyMarkedIds = new Set(existingForDate.map((r) => r.userId))
   const unmarkedHods = activeHods.filter((h) => !alreadyMarkedIds.has(h.id))
   const filteredHistory = filterDate ? history.filter((r) => r.attendanceDate === filterDate) : history
 
-  const markAllPresent = () => {
-    const next = { ...statuses }
-    for (const h of unmarkedHods) next[h.id] = 'present'
-    setStatuses(next)
-  }
+  const leave = useAttendanceLeave(date, undefined, unmarkedHods)
 
   const submit = async () => {
-    const records = unmarkedHods.map((h) => ({ hodId: h.id, status: statuses[h.id] || 'present' }))
+    const records = unmarkedHods.map((h) => ({ hodId: h.id, ...leave.record(h.id) }))
     const ok = await run(async () => {
       await submitHodAttendance({ date, records })
       await loadData()
     }, `HOD attendance saved for ${formatDate(date)}`)
     if (ok) setConfirming(false)
+    else leave.refresh()
   }
 
   return (
@@ -81,14 +72,7 @@ export default function HodAttendance() {
               <label htmlFor="h-att-date">Date</label>
               <input id="h-att-date" type="date" max={today()} value={date} onChange={(e) => setDate(e.target.value)} />
             </div>
-            {unmarkedHods.length > 0 && (
-              <div className="actions" style={{ marginLeft: 'auto' }}>
-                <button type="button" className="btn" onClick={markAllPresent}><CheckCheck size={16} />Mark All Present</button>
-                <button type="button" className="btn btn-gold" onClick={() => setConfirming(true)}>
-                  <ClipboardCheck size={16} />Submit Attendance
-                </button>
-              </div>
-            )}
+            {unmarkedHods.length > 0 && leave.controls(loading, () => setConfirming(true))}
           </div>
 
           {!activeHods.length ? (
@@ -102,31 +86,10 @@ export default function HodAttendance() {
               rows={unmarkedHods}
               pageSize={20}
               columns={[
-                { key: 'name', label: 'HOD', render: (h) => <strong>{h.name}</strong> },
+                { key: 'name', label: 'HOD', render: (h) => <><strong>{h.name}</strong><LeaveBadge indicator={leave.indicator(h.id)} /></> },
                 { key: 'emp', label: 'Employee ID', render: (h) => h.employeeId },
                 { key: 'dept', label: 'Department', render: (h) => (h.departmentId ? deptCode(db, h.departmentId) : 'Unassigned') },
-                {
-                  key: 'status',
-                  label: 'Status',
-                  render: (h) => (
-                    <div className="actions">
-                      <button
-                        type="button"
-                        className={`btn btn-sm ${statuses[h.id] === 'present' ? 'btn-gold' : ''}`}
-                        onClick={() => setStatuses((s) => ({ ...s, [h.id]: 'present' }))}
-                      >
-                        Present
-                      </button>
-                      <button
-                        type="button"
-                        className={`btn btn-sm ${statuses[h.id] === 'absent' ? 'btn-danger' : 'btn-danger-outline'}`}
-                        onClick={() => setStatuses((s) => ({ ...s, [h.id]: 'absent' }))}
-                      >
-                        Absent
-                      </button>
-                    </div>
-                  ),
-                },
+                { key: 'status', label: 'Status', render: (h) => leave.buttons(h.id) },
               ]}
             />
           )}
@@ -145,7 +108,7 @@ export default function HodAttendance() {
             emptyTitle={loading ? 'Loading attendance history…' : 'No HOD attendance records yet'}
             columns={[
               { key: 'date', label: 'Date', render: (r) => formatDate(r.attendanceDate) },
-              { key: 'name', label: 'HOD', render: (r) => <strong>{r.hodName}</strong> },
+              { key: 'name', label: 'HOD', render: (r) => <><strong>{r.hodName}</strong><LeaveBadge indicator={r.indicator} /></> },
               { key: 'emp', label: 'Employee ID', render: (r) => r.employeeId },
               { key: 'dept', label: 'Department', render: (r) => (r.departmentId ? deptCode(db, r.departmentId) : 'Unassigned') },
               {
@@ -169,6 +132,7 @@ export default function HodAttendance() {
             <StatCard label="Absent" value={summary.totals.absentDays} icon={XCircle} />
             <StatCard label="Overall Percentage" value={`${summary.totals.percentage}%`} icon={Percent} />
           </div>
+          <LeaveTotals totals={summary.totals} />
           <DataTable
             rows={summary.items}
             emptyTitle="No HOD attendance summary yet"
@@ -179,6 +143,8 @@ export default function HodAttendance() {
               { key: 'days', label: 'Working Days', render: (r) => r.workingDays },
               { key: 'present', label: 'Present', render: (r) => r.presentDays },
               { key: 'absent', label: 'Absent', render: (r) => r.absentDays },
+              { key: 'approvedLeaveDays', label: 'Approved Leave' },
+              { key: 'onDutyDays', label: 'On Duty' },
               { key: 'pct', label: 'Percentage', render: (r) => <span className={`badge ${r.percentage >= 75 ? 'badge-green' : 'badge-red'}`}>{r.percentage}%</span> },
             ]}
           />

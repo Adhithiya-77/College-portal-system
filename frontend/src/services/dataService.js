@@ -155,3 +155,21 @@ export async function fetchAttendanceSummary(params = {}) {
   const { data } = await api.get('/attendance/reports/summary', { params })
   return data
 }
+
+export async function fetchLeave(scope) {
+  const { data } = await api.get('/leave/' + scope)
+  return data
+}
+
+export async function submitLeave(fields) {
+  await api.post('/leave', fields)
+}
+
+export async function updateLeave(id, action, fields = {}) {
+  await api.patch('/leave/' + id + '/' + action, fields)
+}
+
+export async function fetchAttendanceLeave(date, classId) {
+  const { data } = await api.get('/leave/attendance', { params: { date, classId } })
+  return data
+}

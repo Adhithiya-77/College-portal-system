@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import { CalendarCheck, CheckCircle2, Percent, XCircle } from 'lucide-react'
+import { LeaveTotals } from '../../components/AttendanceLeave'
 import PageHeader from '../../components/PageHeader'
 import StatCard from '../../components/StatCard'
 import FilterDropdown from '../../components/FilterDropdown'
@@ -68,6 +69,7 @@ export default function HodAttendanceReports() {
         <StatCard label="Overall Percentage" value={`${report.totals.percentage}%`} icon={Percent} />
       </div>
 
+      <LeaveTotals totals={report.totals} />
       <DataTable
         rows={loading ? [] : report.items}
         emptyTitle={loading ? 'Loading report…' : 'No recorded attendance data yet'}
@@ -78,6 +80,8 @@ export default function HodAttendanceReports() {
           { key: 'days', label: 'Working Days', render: (r) => r.workingDays },
           { key: 'present', label: 'Present', render: (r) => r.presentDays },
           { key: 'absent', label: 'Absent', render: (r) => r.absentDays },
+          { key: 'approvedLeaveDays', label: 'Approved Leave' },
+          { key: 'onDutyDays', label: 'On Duty' },
           { key: 'pct', label: 'Percentage', render: (r) => <span className={`badge ${r.percentage >= 75 ? 'badge-green' : 'badge-red'}`}>{r.percentage}%</span> },
         ]}
       />

@@ -6,6 +6,8 @@
 
 **A role-based college management and academic communication portal for Students, Teachers, HODs, and Administrators.**
 
+**[Choose your role](#choose-your-role) · [Run locally](#installation) · [Explore leave](#leave-management) · [Browse the API](#api-documentation)**
+
 [![React](https://img.shields.io/badge/React-19-20232A?style=for-the-badge&logo=react&logoColor=61DAFB)](https://react.dev/)
 [![Vite](https://img.shields.io/badge/Vite-7-646CFF?style=for-the-badge&logo=vite&logoColor=white)](https://vite.dev/)
 [![Node.js](https://img.shields.io/badge/Node.js-22.24.0-339933?style=for-the-badge&logo=nodedotjs&logoColor=white)](https://nodejs.org/)
@@ -14,28 +16,19 @@
 [![JWT](https://img.shields.io/badge/Auth-JWT%20%2B%20bcrypt-000000?style=for-the-badge&logo=jsonwebtokens&logoColor=white)](https://jwt.io/)
 [![Status](https://img.shields.io/badge/Status-Active%20Development-1f6f54?style=for-the-badge)](#remaining-development)
 
-</div>
+<img src="assets/divider.svg" alt="" width="100%" />
 
----
+</div>
 
 ## Table of Contents
 
-- [About](#about)
-- [Features](#features)
-- [Academic Management](#academic-management)
-- [Technology Stack](#technology-stack)
-- [Architecture](#architecture)
-- [Project Structure](#project-structure)
-- [User Roles](#user-roles)
-- [Account Creation and Login IDs](#account-creation-and-login-ids)
-- [Installation](#installation)
-- [Environment Setup](#environment-setup)
-- [Running the Application](#running-the-application)
-- [Database](#database)
-- [API Documentation](#api-documentation)
-- [Testing](#testing)
-- [Remaining Development](#remaining-development)
-- [Deployment](#deployment)
+| I want to… | Jump to |
+| --- | --- |
+| Explore the portal | [About](#about) · [Role guides](#choose-your-role) · [Features](#features) · [Compare permissions](#user-roles) |
+| Use CampusConnect | [Accounts and login IDs](#account-creation-and-login-ids) · [Academics](#academic-management) · [Leave and attendance](#leave-management) |
+| Get it running | [Install](#installation) → [Configure](#environment-setup) → [Start and verify](#running-the-application) |
+| Read the code | [Technology stack](#technology-stack) · [Architecture](#architecture) · [Project structure](#project-structure) · [Database](#database) |
+| Work on the project | [API reference](#api-documentation) · [Testing](#testing) · [Roadmap](#remaining-development) · [Deployment](#deployment) |
 
 ---
 
@@ -47,25 +40,18 @@ The application pairs a **React + Vite** single-page frontend with a **Node.js +
 
 ---
 
-## Features
+## Choose your role
 
-| Module | Summary | Status |
-| --- | --- | --- |
-| Unified Authentication | Single login for Student, Teacher, HOD, and Admin with JWT + `httpOnly` cookie | Implemented |
-| Manual Account IDs | Official student register numbers, faculty IDs and HOD IDs with cross-role duplicate checks | Implemented |
-| Account Activation & Password Policy | Student single-use activation tokens, forced first-login password change, reset tokens | Implemented |
-| Student & Teacher Management | Department-scoped CRUD, search, filtering, and pagination | Implemented |
-| Academic Management | Two-term calendars, semester allocation, progression previews, exclusions, graduation and history | Implemented |
-| Subjects & Faculty | Department catalogues, semester offerings, shared faculty across sections, workload and student rosters | Implemented |
-| Classes & Attendance | Class advisors and co-advisors, class attendance, staff attendance and reports | Implemented |
-| HOD & Department Management | Independent HOD creation, atomic department creation with HOD assignment | Implemented |
-| Announcements | Audience-targeted notices (college, department, year, section, role) with priority & expiry | Implemented |
-| Clubs & Events | College/department clubs with join/leave; events with capacity, deadlines, and cancellation | Implemented |
-| Notifications & Audit Logs | Targeted notifications with unread count, read/delete actions, and administrative audit logs | Implemented |
+Expand a role to find your first sign-in steps, common tasks and dashboard code. [Compare all four roles](#user-roles).
 
 <details>
-<summary><strong>Student Features</strong></summary>
+<summary><strong>🎓 Student</strong> · Activate your account, find subjects and track leave</summary>
 
+Use your [activation link](#account-creation-and-login-ids) to set a password, then sign in with your register number.
+
+[Find your semester](#semester-allocation) · [Apply for leave](#leave-management) · [Student dashboard](frontend/src/pages/student/StudentDashboard.jsx)
+
+- **Leave Management** lets you apply, read the reviewer's remarks and withdraw a pending request. **My Attendance** shows recorded days with approved leave or On Duty.
 - **My Academics** shows the student's own allocation, subjects, credits, faculty and previous academic records.
 - **Dashboard:** Overview of visible announcements, upcoming events, registered events, club activities, and unread notifications.
 - **Profile & Password Management:** View personal academic profile (Register Number, Department, Year, Section) and change own password with current-password verification.
@@ -77,8 +63,13 @@ The application pairs a **React + Vite** single-page frontend with a **Node.js +
 </details>
 
 <details>
-<summary><strong>Teacher Features</strong></summary>
+<summary><strong>📚 Teacher</strong> · Find your roster, mark attendance and review student leave</summary>
 
+Use the exact case of your faculty ID for your [first sign-in](#account-creation-and-login-ids). Set a personal password when prompted.
+
+[Find assigned subjects](#academic-workflow) · [Review leave](#leave-management) · [Teacher dashboard](frontend/src/pages/teacher/TeacherDashboard.jsx)
+
+- **My Leave** sends personal requests to your HOD. Class Advisors and Co-Advisors can open **Student Leave Requests** and mark attendance in **My Class & Attendance**.
 - **My Subjects** lists assigned offerings, applicable sections, student counts and rosters. Class advisor and attendance permissions are independent.
 - **Dashboard:** Department student count, recent student additions, visible announcements, and department activity feed.
 - **Student Management:** View, add, edit, and delete students within the teacher's assigned department.
@@ -89,8 +80,13 @@ The application pairs a **React + Vite** single-page frontend with a **Node.js +
 </details>
 
 <details>
-<summary><strong>HOD Features</strong></summary>
+<summary><strong>🏛️ HOD</strong> · Assign faculty, review teacher leave and check attendance</summary>
 
+Start with your [HOD ID](#account-creation-and-login-ids). After signing in, check that the Admin has assigned you to the correct department.
+
+[Offer a subject](#academic-workflow) · [Check review permissions](#leave-management) · [HOD dashboard](frontend/src/pages/hod/HodDashboard.jsx)
+
+- **Teacher Leave Requests** lets you review department teachers. **Student Leave Records** is read-only. Your own applications go to the Admin.
 - **Subject Management** lets the HOD maintain a reusable department catalogue, offer subjects, filter assignments, change faculty and review workload and history.
 - **Department Dashboard:** Live department statistics (students, teachers, announcements, clubs, upcoming events) and year-wise student distribution chart.
 - **Department People Management:** Full CRUD for students and teachers strictly within their assigned department, including student activation token reissuance.
@@ -101,8 +97,13 @@ The application pairs a **React + Vite** single-page frontend with a **Node.js +
 </details>
 
 <details>
-<summary><strong>Admin Features</strong></summary>
+<summary><strong>⚙️ Admin</strong> · Set up departments, manage the calendar and review HOD leave</summary>
 
+On a new installation, sign in with the [configured Admin account](#environment-setup). Create departments and assign HODs before setting up classes.
+
+[Create accounts](#account-creation-and-login-ids) · [Set up the calendar](#academic-calendar-validation) · [Admin dashboard](frontend/src/pages/admin/AdminDashboard.jsx)
+
+- **HOD Leave Requests** lets you approve or reject HOD applications. **College Leave Overview** provides a [read-only view across roles](#leave-management).
 - **Academic Management** provides calendar setup, term activation, semester counts, progression and graduation controls, academic history and read-only department assignments.
 - **College-Wide Dashboard & Reports:** Live analytics charts (students/teachers by department, user distribution, event statistics) and CSV report export.
 - **Department & HOD Management:** Create HODs independently, create departments with optional atomic HOD assignment (`Assign HOD`), replace or unassign HODs, and prevent deletion of departments with linked records.
@@ -111,6 +112,25 @@ The application pairs a **React + Vite** single-page frontend with a **Node.js +
 - **Audit Logs & Settings:** View system-wide audit logs and manage administrator profile and password.
 
 </details>
+
+---
+
+## Features
+
+| Module | Summary | Status |
+| --- | --- | --- |
+| [Unified Authentication](#auth-api) | Single login for Student, Teacher, HOD, and Admin with JWT + `httpOnly` cookie | Implemented |
+| [Manual Account IDs](#account-creation-and-login-ids) | Official student register numbers, faculty IDs and HOD IDs with cross-role duplicate checks | Implemented |
+| [Account Activation & Password Policy](#auth-api) | Student single-use activation tokens, forced first-login password change, reset tokens | Implemented |
+| [Student & Teacher Management](#people-api) | Department-scoped CRUD, search, filtering, and pagination | Implemented |
+| [Academic Management](#academic-management) | Two-term calendars, semester allocation, progression previews, exclusions, graduation and history | Implemented |
+| [Subjects & Faculty](#academic-workflow) | Department catalogues, semester offerings, shared faculty across sections, workload and student rosters | Implemented |
+| [Classes & Attendance](#attendance-api) | Class advisors and co-advisors, class attendance, staff attendance and reports | Implemented |
+| [Leave Management](#leave-management) | Personal applications, single-step reviews, notifications, leave and OD indicators in attendance | Implemented |
+| [HOD & Department Management](#people-api) | Independent HOD creation, atomic department creation with HOD assignment | Implemented |
+| [Announcements](#campus-api) | Audience-targeted notices (college, department, year, section, role) with priority & expiry | Implemented |
+| [Clubs & Events](#campus-api) | College/department clubs with join/leave; events with capacity, deadlines, and cancellation | Implemented |
+| [Notifications & Audit Logs](#api-documentation) | Targeted notifications with unread count, read/delete actions, and administrative audit logs | Implemented |
 
 <details>
 <summary><strong>Authentication and Security</strong></summary>
@@ -124,9 +144,13 @@ The application pairs a **React + Vite** single-page frontend with a **Node.js +
 
 </details>
 
+[↑ Contents](#table-of-contents)
+
 ---
 
 ## Academic Management
+
+[Set up the calendar](#academic-calendar-validation) · [Look up a semester](#semester-allocation) · [Advance a cohort](#progression-and-history) · [Academic API](#academic-api)
 
 ### Academic Workflow
 
@@ -167,6 +191,78 @@ The college has one active year and term at a time. Semester numbers use `2 × y
 
 ---
 
+## Leave Management
+
+Open **Leave Management** in your sidebar. Students, Teachers and HODs can apply, search their history, read decisions and withdraw pending requests. Student history is private to the applicant and authorized staff.
+
+| Applicant | Who can decide | Other visibility |
+| --- | --- | --- |
+| Student | Either the current Class Advisor or Co-Advisor | Department HOD and Admin have read-only access |
+| Teacher | The HOD assigned to the teacher's department | Admin has read-only access |
+| HOD | Admin | The applicant can track the decision in personal history |
+
+<details>
+<summary><strong>How do I apply or withdraw?</strong></summary>
+
+1. Choose **Apply for Leave**. CampusConnect uses your signed-in account and academic or department assignment.
+2. Choose **Medical Leave**, **Personal Leave**, **Emergency Leave**, **On Duty (OD)** or **Other**. Enter both dates and your reason.
+3. Check the calendar day count. Friday through Monday counts as four days, including the weekend. A single date counts as one day.
+4. Select **Submit**. An active reviewer must be assigned. Pending and approved dates cannot overlap another application.
+
+To correct a pending application, open **My Leave History**, select **Withdraw**, confirm, then submit the corrected dates.
+
+</details>
+
+<details>
+<summary><strong>What happens when two advisors review the same request?</strong></summary>
+
+Only the first valid decision or withdrawal succeeds. SQLite transactions protect the overlap check and the change from Pending to a final status.
+
+```mermaid
+flowchart LR
+    P([Pending]) -->|Reviewer approves| A([Approved])
+    P -->|Reviewer gives a reason| R([Rejected])
+    P -->|Applicant withdraws| W([Withdrawn])
+    classDef pending fill:#fef3c7,stroke:#a16207,color:#713f12
+    classDef approved fill:#dcfce7,stroke:#15803d,color:#14532d
+    classDef rejected fill:#fee2e2,stroke:#b91c1c,color:#7f1d1d
+    classDef withdrawn fill:#f1f5f9,stroke:#64748b,color:#334155
+    class P pending
+    class A approved
+    class R rejected
+    class W withdrawn
+```
+
+Select **Review** to check the applicant, dates, duration and reason. Approval remarks are optional. Rejection requires remarks. Reviewers cannot decide their own requests.
+
+The notification panel alerts eligible reviewers on submission and withdrawal, and the applicant on approval or rejection. Pending reviews follow current assignments. Closed records retain the original filing details and the class or department that handled the decision.
+
+</details>
+
+<details>
+<summary><strong>Who is on approved leave on a specific day?</strong></summary>
+
+Set **From** and **To** to the same day and select **Approved**. This includes requests that started earlier and still cover that day. Select **On Duty (OD)** to narrow the results to OD.
+
+Assigned teachers can filter by class. HODs can filter by teacher and view department student records separately. Admins can filter **College Leave Overview** by department and role. The summary cards follow the filters. **Total Applications** includes withdrawn requests when they match.
+
+</details>
+
+<details>
+<summary><strong>Does approval change attendance or the percentage?</strong></summary>
+
+Approvals never create or overwrite attendance. **Approved Leave** and **On Duty** appear beside names on student, teacher and HOD rosters. Both require an explicit Present or Absent choice. **Mark All Present** skips flagged people. If an approval arrives while the form is open, submitting a default mark prompts a fresh review.
+
+Only recorded days count in the separate leave and OD totals. The percentage remains present days divided by recorded working days. Pending, rejected and withdrawn requests have no effect.
+
+</details>
+
+[Leave page](frontend/src/pages/LeaveManagement.jsx) · [Approval rules](backend/src/services/leaveService.js) · [Leave API](#leave-management-api) · [Attendance API](#attendance-api) · [Tests](backend/tests/leave.test.js)
+
+[↑ Contents](#table-of-contents)
+
+---
+
 ## Technology Stack
 
 ### Frontend
@@ -186,7 +282,7 @@ The college has one active year and term at a time. Semester numbers use `2 × y
 [![Helmet](https://img.shields.io/badge/Helmet-8.0-000000?style=flat-square)](https://helmetjs.github.io/)
 [![Rate Limit](https://img.shields.io/badge/express--rate--limit-7.5-4B5563?style=flat-square)](https://express-rate-limit.mintlify.app/)
 
-### Database
+### Database libraries
 
 [![SQLite](https://img.shields.io/badge/SQLite-WAL%20Mode-003B57?style=flat-square&logo=sqlite&logoColor=white)](https://www.sqlite.org/)
 [![better-sqlite3](https://img.shields.io/badge/better--sqlite3-13.2-0F766E?style=flat-square)](https://github.com/WiseLibs/better-sqlite3)
@@ -213,7 +309,7 @@ flowchart TD
     UI["React + Vite Frontend (http://localhost:5173)<br/>ProtectedRoute · AuthContext · DataContext · Axios"]
     API["REST API (/api)<br/>Bearer JWT & httpOnly Cookie"]
     MW["Express Middleware<br/>Helmet · CORS · Rate Limiter · Zod · Auth & Dept Scope"]
-    ROUTES["Express Route Modules<br/>Auth · Students · Teachers · HODs · Departments<br/>Academics · Classes · Attendance · Admin<br/>Announcements · Clubs · Events · Notifications"]
+    ROUTES["Express Route Modules<br/>Auth · Students · Teachers · HODs · Departments<br/>Academics · Classes · Attendance · Leave · Admin<br/>Announcements · Clubs · Events · Notifications"]
     DB["SQLite Database (better-sqlite3)<br/>WAL Mode · Foreign Keys ON · Transactions"]
 
     UI -->|API Requests / Vite Proxy| API
@@ -226,6 +322,13 @@ flowchart TD
 
 ## Project Structure
 
+| Follow a request | Open the implementation |
+| --- | --- |
+| 1. Pick a portal | [Student](frontend/src/pages/student/routes.jsx) · [Teacher](frontend/src/pages/teacher/routes.jsx) · [HOD](frontend/src/pages/hod/routes.jsx) · [Admin](frontend/src/pages/admin/routes.jsx) |
+| 2. Send a request | [Data service](frontend/src/services/dataService.js) → [Axios client](frontend/src/services/api.js) → [Vite proxy](frontend/vite.config.js) |
+| 3. Check permissions | [Express app](backend/src/app.js) → [Authentication](backend/src/middleware/auth.js) → [Routes](backend/src/routes/) |
+| 4. Read or write records | [Services](backend/src/services/) → [SQLite connection](backend/src/db/connection.js) · [Schema](backend/src/db/schema.js) · [Academic schema](backend/src/db/academicSchema.js) |
+
 <details>
 <summary><strong>Click to expand repository directory tree</strong></summary>
 
@@ -237,24 +340,24 @@ CampusConnect/
 │   │   ├── config/             # Environment variable loading & validation (env.js)
 │   │   ├── db/                 # SQLite connection, schema, academicSchema.js, initialization
 │   │   ├── middleware/         # JWT auth, role/dept guards, Zod validation, rate limits, error handler
-│   │   ├── routes/             # REST API handlers including academicRoutes.js
-│   │   ├── services/           # People, tokens, academicService.js and subjectService.js
+│   │   ├── routes/             # REST API handlers including academicRoutes.js and leaveRoutes.js
+│   │   ├── services/           # People, tokens, academicService.js, subjectService.js and leaveService.js
 │   │   ├── utils/              # Access, audit logging, dates, password policy, serializers
 │   │   ├── app.js              # Express application setup
 │   │   └── server.js           # HTTP server entrypoint
 │   ├── data/                   # Runtime SQLite database directory (campusconnect.db)
-│   ├── tests/                  # api.test.js and academics.test.js
+│   ├── tests/                  # api.test.js, academics.test.js and leave.test.js
 │   ├── uploads/                # Runtime upload directory
 │   ├── .env.example            # Backend environment template
 │   └── package.json            # Backend scripts and dependencies
 ├── frontend/
 │   ├── public/images/          # Static SVG event and branding assets
 │   ├── src/
-│   │   ├── components/         # Shared UI, management forms and academics/AcademicData.jsx
+│   │   ├── components/         # Shared UI, management forms, academics/AcademicData.jsx, LeaveDialogs.jsx and AttendanceLeave.jsx
 │   │   ├── context/            # AuthContext (session verification) & DataContext (bootstrap state)
 │   │   ├── data/               # Constants and static definitions
 │   │   ├── layouts/            # DashboardLayout (sidebar, topbar, responsive drawer)
-│   │   ├── pages/              # Role portals including academic pages and auth pages
+│   │   ├── pages/              # Role portals, academic and auth pages, shared LeaveManagement.jsx
 │   │   ├── services/           # Axios client (api.js), authService, dataService, access helpers
 │   │   └── styles/             # CSS variables, global, layout, and responsive stylesheets
 │   ├── .env.example            # Frontend environment template
@@ -275,6 +378,8 @@ CampusConnect/
 
 </details>
 
+[↑ Contents](#table-of-contents)
+
 ---
 
 ## User Roles
@@ -286,6 +391,7 @@ CampusConnect/
 | Manage Students | No | Own Department | Own Department | All Departments |
 | Academic Calendar & Progression | Own allocation | Assigned subjects | View calendar | Manage |
 | Subjects & Faculty | Own subjects | Own assignments and rosters | Manage own department | Read all departments |
+| Leave Management | Own leave | Own leave and assigned classes | Own leave, teacher reviews and student records in department | HOD reviews and college overview |
 | Manage Teachers | No | No | Own Department | All Departments |
 | Manage HODs & Departments | No | No | No | All |
 | Activate / Deactivate Accounts | No | No | No | All (except self) |
@@ -312,6 +418,8 @@ Enter the official identifier when creating an account. Check the spelling and l
 - **Teachers and HODs** use their assigned ID as the initial password, matching its saved case. The first sign-in requires a password change. The Admin can create an HOD independently and assign them later in Department Management.
 - **Admins** continue to use their existing credentials. Internal user keys remain separate from login IDs and continue to link classes, faculty assignments, academic records and attendance.
 
+[↑ Contents](#table-of-contents)
+
 ---
 
 ## Installation
@@ -333,26 +441,38 @@ npm -v
 From the repository root, install dependencies for the root, `frontend`, and `backend` workspaces in one command:
 
 ```bash
-git clone <repository-url> CampusConnect
+git clone https://github.com/Adhithiya-77/College-portal-system.git CampusConnect
 cd CampusConnect
 npm install
 ```
+
+**Next** → [Create your environment files](#environment-setup)
 
 ---
 
 ## Environment Setup
 
-Create local `.env` files from the workspace templates before starting the application:
+Choose your shell to create local files from the [backend template](backend/.env.example) and [frontend template](frontend/.env.example). Skip any file you have already configured.
+
+<details>
+<summary><strong>Windows PowerShell</strong></summary>
+
+```powershell
+if (!(Test-Path backend/.env)) { Copy-Item backend/.env.example backend/.env }
+if (!(Test-Path frontend/.env)) { Copy-Item frontend/.env.example frontend/.env }
+```
+
+</details>
+
+<details>
+<summary><strong>macOS or Linux</strong></summary>
 
 ```bash
-# macOS / Linux
-cp backend/.env.example backend/.env
-cp frontend/.env.example frontend/.env
-
-# Windows PowerShell
-Copy-Item backend/.env.example backend/.env
-Copy-Item frontend/.env.example frontend/.env
+cp -n backend/.env.example backend/.env
+cp -n frontend/.env.example frontend/.env
 ```
+
+</details>
 
 - **Backend (`backend/.env`):**
   - Required: `JWT_SECRET` (use a random secret of 32+ characters in production), `ADMIN_ID`, and `ADMIN_PASSWORD`.
@@ -361,6 +481,8 @@ Copy-Item frontend/.env.example frontend/.env
 - **Frontend (`frontend/.env`):**
   - API requests default to the same-origin `/api` path and use the Vite development proxy.
   - Optionally set `VITE_BACKEND_URL=http://127.0.0.1:5000` to override the development proxy target, or `VITE_API_URL` for a directly hosted API.
+
+**Next** → [Start both services](#running-the-application)
 
 ---
 
@@ -374,15 +496,25 @@ npm run dev
 
 The root launcher checks ports 5000–5099 and 5173–5199, selects the first available port in each range, and passes the selected backend URL directly to Vite. It never terminates an existing listener. It stops both child processes if either exits with an error.
 
-| Service | URL |
+Once the terminal shows both servers are ready, try these local links on the computer running CampusConnect.
+
+| Open the default URL | What to expect |
 | --- | --- |
-| Frontend Application | `http://127.0.0.1:5173` by default |
-| Backend REST API | `http://127.0.0.1:5000/api` by default |
-| Backend Health Check | `http://127.0.0.1:5000/api/health` by default |
+| [Portal](http://127.0.0.1:5173/) | Sign-in page or your existing session |
+| [Backend health](http://127.0.0.1:5000/api/health) | JSON with `"status": "ok"` |
+| [Health through Vite](http://127.0.0.1:5173/api/health) | The same response through the frontend proxy |
 
-If a default port is occupied, the launcher chooses the next available port in its documented range and prints both selected URLs. Set `PORT` to choose the preferred backend port; Vite receives the selected backend URL automatically. When running Vite separately, set `VITE_BACKEND_URL` to that backend URL.
+<details>
+<summary><strong>A link fails or opens another project</strong></summary>
 
-Other available root scripts (from `package.json`):
+Use the URLs printed by the launcher if either default port is occupied. Append `/api/health` to each server URL to check it. The default backend API base is `http://127.0.0.1:5000/api`.
+
+Set `PORT` to choose the preferred backend port. Vite receives the selected backend URL automatically. When running Vite separately, set `VITE_BACKEND_URL` to that backend URL.
+
+</details>
+
+<details>
+<summary><strong>Run one service, build or preview</strong></summary>
 
 ```bash
 npm run frontend   # Start only the Vite frontend dev server
@@ -390,6 +522,12 @@ npm run backend    # Start only the Express backend in watch mode
 npm run build      # Build the frontend production bundle
 npm start          # Preview built frontend + start backend (run npm run build first)
 ```
+
+</details>
+
+[First sign-in](#choose-your-role) · [Run tests](#testing) · [All root scripts](package.json)
+
+[↑ Contents](#table-of-contents)
 
 ---
 
@@ -424,6 +562,7 @@ Student accounts created through the portal remain pending until the student ent
 - `student_academic_records` links students, departments, academic years and classes. Each record retains the section, class name, term, year of study, generated semester and status. Only one current or final record is allowed per student.
 - `academic_progressions` links the previous record to the new record, acting admin and timestamp. Graduation closes the final record without a successor. Each source record can progress only once.
 - `student_attendance`, `teacher_attendance` and `hod_attendance` remain independent of subject offerings. Progression leaves existing attendance rows unchanged.
+- `leave_requests` stores the applicant and reviewer as foreign keys to `users`, the applicant role, department and class references and names at filing, type, inclusive dates, reason, status, remarks and timestamps. Indexes cover applicant dates, class, department and role. Startup adds the table and indexes without changing the attendance tables. Classes with leave history are archived. Deactivate linked users to retain their history.
 - `teachers` (`user_id` PK/FK -> `users.id` ON DELETE CASCADE, `employee_id` UNIQUE, `designation`)
 - `account_tokens` (`id` PK, `user_id` FK -> `users.id`, `token_hash` UNIQUE, `purpose`, `expires_at`, `used_at`, `invalidated_at`, `created_by`, `created_at`)
 - `announcements` (`id` PK, `title`, `description`, `author_id` FK -> `users.id`, `creator_role`, `department_id` FK, `target_*`, `important`, `date`, `expiry_date`, `status`)
@@ -438,17 +577,20 @@ Student accounts created through the portal remain pending until the student ent
 
 </details>
 
+[↑ Contents](#table-of-contents)
+
 ---
 
 ## API Documentation
 
-Base URL: `http://localhost:5000/api`  
-Authentication: `Authorization: Bearer <jwt>` and/or `httpOnly` `cc_token` cookie.
+The default base URL is `http://localhost:5000/api`. Protected routes accept `Authorization: Bearer <jwt>` or the `httpOnly` `cc_token` cookie.
 
+Expand a topic to see its endpoints and open the Express route files.
+
+<a name="auth-api"></a>
 <details>
-<summary><strong>Click to expand REST API endpoints</strong></summary>
+<summary><strong>Sign-in and account activation</strong></summary>
 
-### Authentication
 | Method | Endpoint | Access | Description |
 | --- | --- | --- | --- |
 | `POST` | `/auth/login` | Public (rate-limited) | Login with `{ loginId, password, remember? }` across all 4 roles |
@@ -459,7 +601,14 @@ Authentication: `Authorization: Bearer <jwt>` and/or `httpOnly` `cc_token` cooki
 | `GET` | `/auth/me` | Authenticated | Return current authenticated user profile |
 | `POST` | `/auth/change-password` | Authenticated | Verify current password, update password, and renew JWT |
 
-### Bootstrap, Stats & Admin
+[authRoutes.js](backend/src/routes/authRoutes.js)
+
+</details>
+
+<a name="admin-api"></a>
+<details>
+<summary><strong>Health, dashboards and administration</strong></summary>
+
 | Method | Endpoint | Access | Description |
 | --- | --- | --- | --- |
 | `GET` | `/health` | Public | Server health status |
@@ -472,7 +621,13 @@ Authentication: `Authorization: Bearer <jwt>` and/or `httpOnly` `cc_token` cooki
 | `POST` | `/admin/users/:id/reset-token` | Admin | Issue single-use password reset token |
 | `GET` | `/admin/activity-logs` | Admin | System-wide audit logs |
 
-### Academic Management
+[dashboardRoutes.js](backend/src/routes/dashboardRoutes.js) · [adminRoutes.js](backend/src/routes/adminRoutes.js)
+
+</details>
+
+<a name="academic-api"></a>
+<details>
+<summary><strong>Academic years, subjects and progression</strong></summary>
 
 | Method | Endpoint | Access | Description |
 | --- | --- | --- | --- |
@@ -489,7 +644,56 @@ Authentication: `Authorization: Bearer <jwt>` and/or `httpOnly` `cc_token` cooki
 | `GET` | `/academics/my-subjects` | Teacher | Own assigned subjects with sections and student rosters |
 | `GET` | `/academics/me` | Student | Own current allocation, subjects, faculty and academic history |
 
-### Students, Teachers, HODs, Users & Departments
+[academicRoutes.js](backend/src/routes/academicRoutes.js)
+
+</details>
+
+<a name="attendance-api"></a>
+<details>
+<summary><strong>Classes, daily attendance and reports</strong></summary>
+
+| Method | Endpoint | Purpose |
+| --- | --- | --- |
+| `GET` | `/classes` | List classes visible to the signed-in account |
+| `GET` | `/classes/:id/students` | Read an authorized class roster |
+| `POST` / `PUT` / `DELETE` | `/classes` / `/classes/:id` | Manage classes and advisor assignments |
+| `GET` / `POST` | `/attendance/students` | View permitted records or mark students as an assigned Advisor or Co-Advisor |
+| `GET` / `POST` | `/attendance/teachers` | View permitted records or mark teachers as department HOD |
+| `GET` / `POST` | `/attendance/hods` | View permitted records or mark HODs as Admin |
+| `GET` | `/attendance/reports/summary` | Filter recorded days by `type` (students, teachers or hods), `from` and `to` |
+
+[classRoutes.js](backend/src/routes/classRoutes.js) · [attendanceRoutes.js](backend/src/routes/attendanceRoutes.js) · [Leave indicators](#leave-management)
+
+</details>
+
+<a name="leave-management-api"></a>
+<details>
+<summary><strong>Leave applications, decisions and summaries</strong></summary>
+
+All routes use the authenticated account. List endpoints accept an optional `status` of `pending`, `approved`, `rejected` or `withdrawn`. The portal applies its other filters to the authorized results.
+
+| Method | Endpoint | Purpose |
+| --- | --- | --- |
+| `POST` | `/leave` | Submit `leaveType`, `startDate`, `endDate` and `reason`. Dates use `YYYY-MM-DD` |
+| `GET` | `/leave/mine` | Personal history for Student, Teacher or HOD |
+| `GET` | `/leave/requests?status=pending` | Authorized review queue. Omit the filter to include previous decisions |
+| `GET` | `/leave/overview` | Department student records for an assigned HOD or college records for Admin |
+| `GET` | `/leave/summary?scope=mine` | Total and counts by status for an authorized scope of `mine`, `requests` or `overview` |
+| `PATCH` | `/leave/:id/approve` | Approve with optional `remarks` |
+| `PATCH` | `/leave/:id/reject` | Reject with required `remarks` |
+| `PATCH` | `/leave/:id/withdraw` | Withdraw the applicant's own pending request |
+| `GET` | `/leave/attendance?date=YYYY-MM-DD` | Approved indicators for the marker's roster. Teachers must also send `classId` |
+
+Attendance history includes `indicator`. The existing `/attendance/reports/summary` response includes `approvedLeaveDays` and `onDutyDays` per person and in totals. The portal sends `automatic: true` on default attendance choices so the server can reject stale defaults.
+
+[leaveRoutes.js](backend/src/routes/leaveRoutes.js)
+
+</details>
+
+<a name="people-api"></a>
+<details>
+<summary><strong>Accounts and departments</strong></summary>
+
 | Method | Endpoint | Access | Description |
 | --- | --- | --- | --- |
 | `GET` / `POST` / `PUT` / `DELETE` | `/students` / `/students/:id` | Admin, HOD/Teacher (dept), Student (GET self) | Student CRUD with search, filtering, and pagination |
@@ -501,7 +705,14 @@ Authentication: `Authorization: Bearer <jwt>` and/or `httpOnly` `cc_token` cooki
 | `GET` / `PATCH` | `/users` / `/users/:id` | Admin | List all users or toggle active status |
 | `PUT` | `/admins/:id` | Admin (self) | Update administrator profile |
 
-### Announcements, Clubs, Events & Notifications
+[studentRoutes.js](backend/src/routes/studentRoutes.js) · [teacherRoutes.js](backend/src/routes/teacherRoutes.js) · [hodRoutes.js](backend/src/routes/hodRoutes.js) · [userRoutes.js](backend/src/routes/userRoutes.js) · [departmentRoutes.js](backend/src/routes/departmentRoutes.js)
+
+</details>
+
+<a name="campus-api"></a>
+<details>
+<summary><strong>Announcements, clubs, events and notifications</strong></summary>
+
 | Method | Endpoint | Access | Description |
 | --- | --- | --- | --- |
 | `GET` / `POST` / `PUT` / `DELETE` | `/announcements` / `/my-feed` / `/:id` | Authenticated / Admin, HOD, Teacher | Targeted announcements with priority and expiry date |
@@ -509,11 +720,19 @@ Authentication: `Authorization: Bearer <jwt>` and/or `httpOnly` `cc_token` cooki
 | `GET` / `POST` / `PUT` / `DELETE` | `/events` / `/events/:id` | Authenticated / Admin, HOD | Event management (`/:id/cancel`, `/my-registrations`, `/:id/registrations`, `/:id/register`) |
 | `GET` / `PUT` / `POST` / `DELETE` | `/notifications` | Authenticated | List, `/unread-count`, `/read`, `/:id/read`, `/read-all`, `/:id` |
 
+[announcementRoutes.js](backend/src/routes/announcementRoutes.js) · [clubRoutes.js](backend/src/routes/clubRoutes.js) · [eventRoutes.js](backend/src/routes/eventRoutes.js) · [notificationRoutes.js](backend/src/routes/notificationRoutes.js)
+
 </details>
+
+[↑ Contents](#table-of-contents)
 
 ---
 
 ## Testing
+
+**Last verified run** · 49 tests passed across three suites · Vite production build passed
+
+[API and security tests](backend/tests/api.test.js) · [Academic tests](backend/tests/academics.test.js) · [Leave tests](backend/tests/leave.test.js)
 
 Run the backend test suite and frontend production build from the repository root:
 
@@ -541,9 +760,15 @@ The backend test suite in `backend/tests/api.test.js` runs against an isolated t
 
 **Verified for the manual ID and calendar update** — All 32 tests passed across both suites. The Vite production build succeeded. The root development launcher served the frontend and API, including an authenticated Admin overview through the Vite proxy, using a temporary database. Browser interaction was not tested.
 
+`backend/tests/leave.test.js` uses a fresh temporary database per test. It covers all three approval paths, advisor conflicts, authorization and transfers, invalid and overlapping dates, withdrawals, notification delivery and rollback, class archival, attendance indicators, stale marks and unchanged attendance percentages.
+
+**Leave Management verification** — All 49 backend tests passed across three suites, including 17 leave tests. The Vite production build passed. Root `npm run dev` served the frontend, direct and proxied API health checks, and authenticated Admin leave summary and queue requests using a temporary database. Browser interactions were outside this verification.
+
 *Note: No lint script is currently configured in the root or workspace `package.json` files.*
 
 </details>
+
+[↑ Contents](#table-of-contents)
 
 ---
 
@@ -584,3 +809,5 @@ The following modules are planned for future releases and are not yet implemente
    - Set `NODE_ENV=production`, a unique 32+ character `JWT_SECRET`, secure `ADMIN_ID` and `ADMIN_PASSWORD`, `COOKIE_SECURE=true` (over HTTPS), and `CORS_ORIGIN` set to the deployed frontend origin.
    - Set `VITE_USE_MOCK=false` and `VITE_API_URL` to the deployed backend API URL before building the frontend.
 3. **Persist SQLite Storage:** Deploy the Node.js backend (`npm run start --workspace=backend`) on a host with persistent disk storage for `backend/data/campusconnect.db` (accounting for SQLite WAL `-wal` and `-shm` files during backups).
+
+[↑ Back to top](#campusconnect) · [Contents](#table-of-contents)

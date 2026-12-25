@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { CheckCheck, ClipboardCheck } from 'lucide-react'
+import { LeaveBadge, useAttendanceLeave } from '../../components/AttendanceLeave'
 import PageHeader from '../../components/PageHeader'
 import Panel from '../../components/Panel'
 import DataTable from '../../components/DataTable'
@@ -17,7 +17,6 @@ export default function TeacherAttendance() {
   const [date, setDate] = useState(today)
   const [history, setHistory] = useState([])
   const [filterDate, setFilterDate] = useState('')
-  const [statuses, setStatuses] = useState({})
   const [confirming, setConfirming] = useState(false)
   const [loading, setLoading] = useState(true)
 
@@ -39,30 +38,21 @@ export default function TeacherAttendance() {
     loadHistory()
   }, [])
 
-  useEffect(() => {
-    const init = {}
-    for (const t of deptTeachers) init[t.id] = 'present'
-    setStatuses(init)
-  }, [db.teachers.length, date])
-
   const existingForDate = history.filter((r) => r.attendanceDate === date)
   const alreadyMarkedIds = new Set(existingForDate.map((r) => r.userId))
   const unmarkedTeachers = deptTeachers.filter((t) => !alreadyMarkedIds.has(t.id))
   const filteredHistory = filterDate ? history.filter((r) => r.attendanceDate === filterDate) : history
 
-  const markAllPresent = () => {
-    const next = { ...statuses }
-    for (const t of unmarkedTeachers) next[t.id] = 'present'
-    setStatuses(next)
-  }
+  const leave = useAttendanceLeave(date, undefined, unmarkedTeachers)
 
   const submit = async () => {
-    const records = unmarkedTeachers.map((t) => ({ teacherId: t.id, status: statuses[t.id] || 'present' }))
+    const records = unmarkedTeachers.map((t) => ({ teacherId: t.id, ...leave.record(t.id) }))
     const ok = await run(async () => {
       await submitTeacherAttendance({ date, records })
       await loadHistory()
     }, `Teacher attendance saved for ${formatDate(date)}`)
     if (ok) setConfirming(false)
+    else leave.refresh()
   }
 
   return (
@@ -81,14 +71,7 @@ export default function TeacherAttendance() {
               <label htmlFor="t-att-date">Date</label>
               <input id="t-att-date" type="date" max={today()} value={date} onChange={(e) => setDate(e.target.value)} />
             </div>
-            {unmarkedTeachers.length > 0 && (
-              <div className="actions" style={{ marginLeft: 'auto' }}>
-                <button type="button" className="btn" onClick={markAllPresent}><CheckCheck size={16} />Mark All Present</button>
-                <button type="button" className="btn btn-gold" onClick={() => setConfirming(true)}>
-                  <ClipboardCheck size={16} />Submit Attendance
-                </button>
-              </div>
-            )}
+            {unmarkedTeachers.length > 0 && leave.controls(loading, () => setConfirming(true))}
           </div>
 
           {!deptTeachers.length ? (
@@ -102,31 +85,10 @@ export default function TeacherAttendance() {
               rows={unmarkedTeachers}
               pageSize={20}
               columns={[
-                { key: 'name', label: 'Teacher', render: (t) => <strong>{t.name}</strong> },
+                { key: 'name', label: 'Teacher', render: (t) => <><strong>{t.name}</strong><LeaveBadge indicator={leave.indicator(t.id)} /></> },
                 { key: 'emp', label: 'Employee ID', render: (t) => t.employeeId },
                 { key: 'desig', label: 'Designation', render: (t) => t.designation },
-                {
-                  key: 'status',
-                  label: 'Status',
-                  render: (t) => (
-                    <div className="actions">
-                      <button
-                        type="button"
-                        className={`btn btn-sm ${statuses[t.id] === 'present' ? 'btn-gold' : ''}`}
-                        onClick={() => setStatuses((s) => ({ ...s, [t.id]: 'present' }))}
-                      >
-                        Present
-                      </button>
-                      <button
-                        type="button"
-                        className={`btn btn-sm ${statuses[t.id] === 'absent' ? 'btn-danger' : 'btn-danger-outline'}`}
-                        onClick={() => setStatuses((s) => ({ ...s, [t.id]: 'absent' }))}
-                      >
-                        Absent
-                      </button>
-                    </div>
-                  ),
-                },
+                { key: 'status', label: 'Status', render: (t) => leave.buttons(t.id) },
               ]}
             />
           )}
@@ -145,7 +107,7 @@ export default function TeacherAttendance() {
             emptyTitle={loading ? 'Loading attendance history…' : 'No teacher attendance records yet'}
             columns={[
               { key: 'date', label: 'Date', render: (r) => formatDate(r.attendanceDate) },
-              { key: 'name', label: 'Teacher', render: (r) => <strong>{r.teacherName}</strong> },
+              { key: 'name', label: 'Teacher', render: (r) => <><strong>{r.teacherName}</strong><LeaveBadge indicator={r.indicator} /></> },
               { key: 'emp', label: 'Employee ID', render: (r) => r.employeeId },
               {
                 key: 'status',

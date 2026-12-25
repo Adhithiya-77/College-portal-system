@@ -1,4 +1,5 @@
 const { ACADEMIC_SQL } = require('./academicSchema')
+const LEAVE_TYPES = ['Medical Leave', 'Personal Leave', 'Emergency Leave', 'On Duty (OD)', 'Other']
 
 const SCHEMA_SQL = `
 CREATE TABLE IF NOT EXISTS departments (
@@ -63,6 +64,37 @@ CREATE TABLE IF NOT EXISTS students (
   section TEXT NOT NULL CHECK (section IN ('A', 'B', 'C')),
   class_id TEXT REFERENCES classes(id) ON DELETE SET NULL
 );
+
+CREATE TABLE IF NOT EXISTS leave_requests (
+  id TEXT PRIMARY KEY,
+  applicant_id TEXT NOT NULL REFERENCES users(id) ON DELETE RESTRICT,
+  applicant_role TEXT NOT NULL CHECK (applicant_role IN ('student','teacher','hod')),
+  department_id TEXT REFERENCES departments(id) ON DELETE RESTRICT,
+  department_name TEXT,
+  class_id TEXT REFERENCES classes(id) ON DELETE RESTRICT,
+  class_name TEXT,
+  closed_department_id TEXT REFERENCES departments(id) ON DELETE RESTRICT,
+  closed_class_id TEXT REFERENCES classes(id) ON DELETE RESTRICT,
+  leave_type TEXT NOT NULL CHECK (leave_type IN ('${LEAVE_TYPES.join("','")}')),
+  start_date TEXT NOT NULL,
+  end_date TEXT NOT NULL CHECK (end_date >= start_date),
+  reason TEXT NOT NULL CHECK (length(trim(reason)) > 0),
+  status TEXT NOT NULL DEFAULT 'pending' CHECK (status IN ('pending','approved','rejected','withdrawn')),
+  reviewed_by TEXT REFERENCES users(id) ON DELETE RESTRICT CHECK (reviewed_by <> applicant_id),
+  review_remarks TEXT NOT NULL DEFAULT '',
+  reviewed_at TEXT,
+  created_at TEXT NOT NULL,
+  updated_at TEXT NOT NULL,
+  CHECK ((applicant_role = 'student') = (class_id IS NOT NULL)),
+  CHECK (applicant_role = 'hod' OR department_id IS NOT NULL),
+  CHECK (status <> 'rejected' OR length(trim(review_remarks)) > 0),
+  CHECK ((status IN ('approved','rejected')) = (reviewed_by IS NOT NULL)),
+  CHECK ((reviewed_by IS NULL) = (reviewed_at IS NULL))
+);
+CREATE INDEX IF NOT EXISTS leave_by_applicant ON leave_requests(applicant_id, status, start_date, end_date);
+CREATE INDEX IF NOT EXISTS leave_by_class ON leave_requests(class_id, status);
+CREATE INDEX IF NOT EXISTS leave_by_department ON leave_requests(department_id, applicant_role, status);
+CREATE INDEX IF NOT EXISTS leave_by_role ON leave_requests(applicant_role, status, start_date, end_date);
 
 CREATE TABLE IF NOT EXISTS student_attendance (
   id TEXT PRIMARY KEY,
@@ -320,4 +352,4 @@ function applySchema(db) {
   })()
 }
 
-module.exports = { applySchema, SCHEMA_SQL }
+module.exports = { applySchema, SCHEMA_SQL, LEAVE_TYPES }

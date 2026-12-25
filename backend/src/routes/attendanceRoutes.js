@@ -17,23 +17,34 @@ const studentAttendanceSchema = z.object({
   classId: z.string().trim().min(1, 'Class is required.'),
   date: dateSchema,
   records: z
-    .array(z.object({ studentId: z.string().trim().min(1), status: statusSchema }))
+    .array(z.object({ studentId: z.string().trim().min(1), status: statusSchema, automatic: z.boolean().optional() }))
     .min(1, 'Select attendance status for at least one student.'),
 })
 
 const teacherAttendanceSchema = z.object({
   date: dateSchema,
   records: z
-    .array(z.object({ teacherId: z.string().trim().min(1), status: statusSchema }))
+    .array(z.object({ teacherId: z.string().trim().min(1), status: statusSchema, automatic: z.boolean().optional() }))
     .min(1, 'Select attendance status for at least one teacher.'),
 })
 
 const hodAttendanceSchema = z.object({
   date: dateSchema,
   records: z
-    .array(z.object({ hodId: z.string().trim().min(1), status: statusSchema }))
+    .array(z.object({ hodId: z.string().trim().min(1), status: statusSchema, automatic: z.boolean().optional() }))
     .min(1, 'Select attendance status for at least one HOD.'),
 })
+
+// A reviewer may approve leave after the marker loaded the roster.
+function checkDefaultMarks(db, records, idKey, date) {
+  const approved = db.prepare(`SELECT 1 FROM leave_requests WHERE applicant_id = ?
+    AND status = 'approved' AND ? BETWEEN start_date AND end_date`)
+  for (const record of records) {
+    if (record.automatic && approved.get(record[idKey], date)) {
+      throw new AppError(409, 'Leave was approved since you loaded attendance. Review the flagged entries before submitting.')
+    }
+  }
+}
 
 function assertNotFutureDate(dateStr) {
   if (dateStr > today()) {
@@ -61,6 +72,21 @@ function computePct(present, total) {
   return total > 0 ? Math.round((present / total) * 1000) / 10 : 0
 }
 
+// Count only recorded days. Leave is context for a mark, never attendance credit.
+function approvedLeaveJoin(alias) {
+  return `LEFT JOIN leave_requests lr ON lr.applicant_id = ${alias}.user_id
+    AND lr.status = 'approved' AND ${alias}.attendance_date BETWEEN lr.start_date AND lr.end_date`
+}
+
+function sendSummary(res, items) {
+  const totals = { workingDays: 0, presentDays: 0, absentDays: 0, approvedLeaveDays: 0, onDutyDays: 0 }
+  for (const row of items) {
+    for (const field of Object.keys(totals)) totals[field] += row[field]
+  }
+  totals.percentage = computePct(totals.presentDays, totals.workingDays)
+  return res.json({ totals, items })
+}
+
 router.use(authenticate)
 
 // ---------------- STUDENT ATTENDANCE ----------------
@@ -77,16 +103,16 @@ router.get(
       params.push(req.user.id)
     } else if (req.user.role === 'teacher') {
       if (classId) {
-        const cls = db.prepare('SELECT id, advisor_id, co_advisor_id FROM classes WHERE id = ?').get(String(classId))
+        const cls = db.prepare('SELECT id, department_id, advisor_id, co_advisor_id FROM classes WHERE id = ?').get(String(classId))
         if (!cls) throw new AppError(404, 'Class not found.')
-        if (cls.advisor_id !== req.user.id && cls.co_advisor_id !== req.user.id) {
+        if (cls.department_id !== req.user.departmentId || (cls.advisor_id !== req.user.id && cls.co_advisor_id !== req.user.id)) {
           throw new AppError(403, 'You are not assigned to this class.')
         }
         conditions.push('sa.class_id = ?')
         params.push(cls.id)
       } else {
-        conditions.push('sa.class_id IN (SELECT id FROM classes WHERE advisor_id = ? OR co_advisor_id = ?)')
-        params.push(req.user.id, req.user.id)
+        conditions.push('sa.class_id IN (SELECT id FROM classes WHERE department_id = ? AND (advisor_id = ? OR co_advisor_id = ?))')
+        params.push(req.user.departmentId, req.user.id, req.user.id)
       }
     } else if (req.user.role === 'hod') {
       if (!req.user.departmentId) return res.json([])
@@ -113,6 +139,7 @@ router.get(
     const rows = db
       .prepare(`
         SELECT sa.*,
+               CASE WHEN lr.leave_type = 'On Duty (OD)' THEN 'On Duty' WHEN lr.id IS NOT NULL THEN 'Approved Leave' END AS indicator,
                u.name AS student_name,
                s.register_no,
                c.name AS class_name,
@@ -120,6 +147,7 @@ router.get(
                c.section AS class_section,
                m.name AS marked_by_name
         FROM student_attendance sa
+        ${approvedLeaveJoin('sa')}
         JOIN users u ON u.id = sa.user_id
         JOIN students s ON s.user_id = sa.user_id
         LEFT JOIN classes c ON c.id = sa.class_id
@@ -142,6 +170,7 @@ router.get(
         registerNo: r.register_no,
         attendanceDate: r.attendance_date,
         status: r.status,
+        indicator: r.indicator,
         markedBy: r.marked_by,
         markedByName: r.marked_by_name || '',
         markedByRole: r.marked_by_role,
@@ -165,7 +194,7 @@ router.post(
 
     const isAdvisor = cls.advisor_id === req.user.id
     const isCoAdvisor = cls.co_advisor_id === req.user.id
-    if (!isAdvisor && !isCoAdvisor) {
+    if (cls.department_id !== req.user.departmentId || (!isAdvisor && !isCoAdvisor)) {
       throw new AppError(403, 'Only the assigned Class Advisor or Co-Advisor can mark attendance for this class.')
     }
 
@@ -205,6 +234,7 @@ router.post(
     const dupStmt = db.prepare('SELECT id FROM student_attendance WHERE user_id = ? AND attendance_date = ?')
 
     const tx = db.transaction(() => {
+      checkDefaultMarks(db, records, 'studentId', date)
       for (const rec of records) {
         if (dupStmt.get(rec.studentId, date)) {
           const stu = eligibleStudents.get(rec.studentId)
@@ -234,7 +264,7 @@ router.post(
         ipAddress: req.ip,
       })
     })
-    tx()
+    tx.immediate()
 
     res.status(201).json({ message: `Attendance saved for ${cls.name} on ${date}.`, count: records.length })
   }),
@@ -268,10 +298,12 @@ router.get(
     const rows = db
       .prepare(`
         SELECT ta.*,
+               CASE WHEN lr.leave_type = 'On Duty (OD)' THEN 'On Duty' WHEN lr.id IS NOT NULL THEN 'Approved Leave' END AS indicator,
                u.name AS teacher_name,
                u.login_id AS employee_id,
                m.name AS marked_by_name
         FROM teacher_attendance ta
+        ${approvedLeaveJoin('ta')}
         JOIN users u ON u.id = ta.user_id
         LEFT JOIN users m ON m.id = ta.marked_by
         ${whereClause}
@@ -288,6 +320,7 @@ router.get(
         employeeId: r.employee_id,
         attendanceDate: r.attendance_date,
         status: r.status,
+        indicator: r.indicator,
         markedBy: r.marked_by,
         markedByName: r.marked_by_name || '',
         createdAt: r.created_at,
@@ -334,6 +367,7 @@ router.post(
     const dupStmt = db.prepare('SELECT id FROM teacher_attendance WHERE user_id = ? AND attendance_date = ?')
 
     const tx = db.transaction(() => {
+      checkDefaultMarks(db, records, 'teacherId', date)
       for (const rec of records) {
         if (dupStmt.get(rec.teacherId, date)) {
           const t = deptTeachers.get(rec.teacherId)
@@ -352,7 +386,7 @@ router.post(
         ipAddress: req.ip,
       })
     })
-    tx()
+    tx.immediate()
 
     res.status(201).json({ message: `Teacher attendance saved for ${date}.`, count: records.length })
   }),
@@ -379,10 +413,12 @@ router.get(
     const rows = db
       .prepare(`
         SELECT ha.*,
+               CASE WHEN lr.leave_type = 'On Duty (OD)' THEN 'On Duty' WHEN lr.id IS NOT NULL THEN 'Approved Leave' END AS indicator,
                u.name AS hod_name,
                u.login_id AS employee_id,
                m.name AS marked_by_name
         FROM hod_attendance ha
+        ${approvedLeaveJoin('ha')}
         JOIN users u ON u.id = ha.user_id
         LEFT JOIN users m ON m.id = ha.marked_by
         ${whereClause}
@@ -399,6 +435,7 @@ router.get(
         employeeId: r.employee_id,
         attendanceDate: r.attendance_date,
         status: r.status,
+        indicator: r.indicator,
         markedBy: r.marked_by,
         markedByName: r.marked_by_name || '',
         createdAt: r.created_at,
@@ -442,6 +479,7 @@ router.post(
     const dupStmt = db.prepare('SELECT id FROM hod_attendance WHERE user_id = ? AND attendance_date = ?')
 
     const tx = db.transaction(() => {
+      checkDefaultMarks(db, records, 'hodId', date)
       for (const rec of records) {
         if (dupStmt.get(rec.hodId, date)) {
           const h = activeHods.get(rec.hodId)
@@ -461,7 +499,7 @@ router.post(
         ipAddress: req.ip,
       })
     })
-    tx()
+    tx.immediate()
 
     res.status(201).json({ message: `HOD attendance saved for ${date}.`, count: records.length })
   }),
@@ -482,19 +520,19 @@ router.get(
         params.push(req.user.id)
       } else if (req.user.role === 'teacher') {
         if (classId) {
-          const cls = db.prepare('SELECT id, advisor_id, co_advisor_id FROM classes WHERE id = ?').get(String(classId))
+          const cls = db.prepare('SELECT id, department_id, advisor_id, co_advisor_id FROM classes WHERE id = ?').get(String(classId))
           if (!cls) throw new AppError(404, 'Class not found.')
-          if (cls.advisor_id !== req.user.id && cls.co_advisor_id !== req.user.id) {
+          if (cls.department_id !== req.user.departmentId || (cls.advisor_id !== req.user.id && cls.co_advisor_id !== req.user.id)) {
             throw new AppError(403, 'You are not assigned to this class.')
           }
           conditions.push('sa.class_id = ?')
           params.push(cls.id)
         } else {
-          conditions.push('sa.class_id IN (SELECT id FROM classes WHERE advisor_id = ? OR co_advisor_id = ?)')
-          params.push(req.user.id, req.user.id)
+          conditions.push('sa.class_id IN (SELECT id FROM classes WHERE department_id = ? AND (advisor_id = ? OR co_advisor_id = ?))')
+          params.push(req.user.departmentId, req.user.id, req.user.id)
         }
       } else if (req.user.role === 'hod') {
-        if (!req.user.departmentId) return res.json({ totals: { workingDays: 0, presentDays: 0, absentDays: 0, percentage: 0 }, items: [] })
+        if (!req.user.departmentId) return sendSummary(res, [])
         conditions.push('sa.department_id = ?')
         params.push(req.user.departmentId)
         if (classId) {
@@ -525,8 +563,11 @@ router.get(
                  c.name AS className,
                  COUNT(*) AS workingDays,
                  SUM(CASE WHEN sa.status = 'present' THEN 1 ELSE 0 END) AS presentDays,
-                 SUM(CASE WHEN sa.status = 'absent' THEN 1 ELSE 0 END) AS absentDays
+                 SUM(CASE WHEN sa.status = 'absent' THEN 1 ELSE 0 END) AS absentDays,
+                 COUNT(*) FILTER (WHERE lr.leave_type <> 'On Duty (OD)') AS approvedLeaveDays,
+                 COUNT(*) FILTER (WHERE lr.leave_type = 'On Duty (OD)') AS onDutyDays
           FROM student_attendance sa
+          ${approvedLeaveJoin('sa')}
           JOIN users u ON u.id = sa.user_id
           JOIN students s ON s.user_id = sa.user_id
           LEFT JOIN classes c ON c.id = sa.class_id
@@ -537,14 +578,7 @@ router.get(
         .all(...params)
         .map((r) => ({ ...r, percentage: computePct(r.presentDays, r.workingDays) }))
 
-      const workingDays = items.reduce((acc, r) => acc + r.workingDays, 0)
-      const presentDays = items.reduce((acc, r) => acc + r.presentDays, 0)
-      const absentDays = items.reduce((acc, r) => acc + r.absentDays, 0)
-
-      return res.json({
-        totals: { workingDays, presentDays, absentDays, percentage: computePct(presentDays, workingDays) },
-        items,
-      })
+      return sendSummary(res, items)
     }
 
     if (type === 'teachers') {
@@ -555,7 +589,7 @@ router.get(
         conditions.push('ta.user_id = ?')
         params.push(req.user.id)
       } else if (req.user.role === 'hod') {
-        if (!req.user.departmentId) return res.json({ totals: { workingDays: 0, presentDays: 0, absentDays: 0, percentage: 0 }, items: [] })
+        if (!req.user.departmentId) return sendSummary(res, [])
         conditions.push('ta.department_id = ?')
         params.push(req.user.departmentId)
       } else if (departmentId) {
@@ -574,8 +608,11 @@ router.get(
                  ta.department_id AS departmentId,
                  COUNT(*) AS workingDays,
                  SUM(CASE WHEN ta.status = 'present' THEN 1 ELSE 0 END) AS presentDays,
-                 SUM(CASE WHEN ta.status = 'absent' THEN 1 ELSE 0 END) AS absentDays
+                 SUM(CASE WHEN ta.status = 'absent' THEN 1 ELSE 0 END) AS absentDays,
+                 COUNT(*) FILTER (WHERE lr.leave_type <> 'On Duty (OD)') AS approvedLeaveDays,
+                 COUNT(*) FILTER (WHERE lr.leave_type = 'On Duty (OD)') AS onDutyDays
           FROM teacher_attendance ta
+          ${approvedLeaveJoin('ta')}
           JOIN users u ON u.id = ta.user_id
           ${whereClause}
           GROUP BY ta.user_id
@@ -584,14 +621,7 @@ router.get(
         .all(...params)
         .map((r) => ({ ...r, percentage: computePct(r.presentDays, r.workingDays) }))
 
-      const workingDays = items.reduce((acc, r) => acc + r.workingDays, 0)
-      const presentDays = items.reduce((acc, r) => acc + r.presentDays, 0)
-      const absentDays = items.reduce((acc, r) => acc + r.absentDays, 0)
-
-      return res.json({
-        totals: { workingDays, presentDays, absentDays, percentage: computePct(presentDays, workingDays) },
-        items,
-      })
+      return sendSummary(res, items)
     }
 
     if (type === 'hods') {
@@ -614,8 +644,11 @@ router.get(
                  ha.department_id AS departmentId,
                  COUNT(*) AS workingDays,
                  SUM(CASE WHEN ha.status = 'present' THEN 1 ELSE 0 END) AS presentDays,
-                 SUM(CASE WHEN ha.status = 'absent' THEN 1 ELSE 0 END) AS absentDays
+                 SUM(CASE WHEN ha.status = 'absent' THEN 1 ELSE 0 END) AS absentDays,
+                 COUNT(*) FILTER (WHERE lr.leave_type <> 'On Duty (OD)') AS approvedLeaveDays,
+                 COUNT(*) FILTER (WHERE lr.leave_type = 'On Duty (OD)') AS onDutyDays
           FROM hod_attendance ha
+          ${approvedLeaveJoin('ha')}
           JOIN users u ON u.id = ha.user_id
           ${whereClause}
           GROUP BY ha.user_id
@@ -624,14 +657,7 @@ router.get(
         .all(...params)
         .map((r) => ({ ...r, percentage: computePct(r.presentDays, r.workingDays) }))
 
-      const workingDays = items.reduce((acc, r) => acc + r.workingDays, 0)
-      const presentDays = items.reduce((acc, r) => acc + r.presentDays, 0)
-      const absentDays = items.reduce((acc, r) => acc + r.absentDays, 0)
-
-      return res.json({
-        totals: { workingDays, presentDays, absentDays, percentage: computePct(presentDays, workingDays) },
-        items,
-      })
+      return sendSummary(res, items)
     }
 
     throw new AppError(400, 'Invalid report type.')
