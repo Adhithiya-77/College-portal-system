@@ -16,8 +16,8 @@ const router = express.Router()
 const classSchema = z.object({
   name: z.string().trim().min(1, 'Class name is required.').max(100),
   departmentId: z.string().trim().optional().default(''),
-  year: z.enum(['1', '2', '3', '4'], { errorMap: () => ({ message: 'Year must be 1, 2, 3, or 4.' }) }),
-  section: z.enum(['A', 'B', 'C'], { errorMap: () => ({ message: 'Section must be A, B, or C.' }) }),
+  year: z.enum(['1', '2', '3', '4'], { error: 'Year must be 1, 2, 3, or 4.' }),
+  section: z.enum(['A', 'B', 'C'], { error: 'Section must be A, B, or C.' }),
   advisorId: z.string().trim().min(1, 'Class Advisor is required.'),
   coAdvisorId: z.string().trim().min(1, 'Co-Advisor is required.'),
 })
@@ -134,7 +134,7 @@ router.get(
     if (req.user.role === 'hod') {
       assertDepartmentAccess(req.user, cls.department_id)
     } else if (req.user.role === 'teacher') {
-      if (cls.advisor_id !== req.user.id && cls.co_advisor_id !== req.user.id) {
+      if (cls.department_id !== req.user.departmentId || (cls.advisor_id !== req.user.id && cls.co_advisor_id !== req.user.id)) {
         throw new AppError(403, 'You are not assigned as Advisor or Co-Advisor for this class.')
       }
     }

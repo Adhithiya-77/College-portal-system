@@ -1,14 +1,14 @@
 import { lazy } from 'react'
 import { CalendarRange, BookOpen, BarChart3, Building2, CalendarDays, ClipboardCheck, GraduationCap, LayoutDashboard, Megaphone, Presentation, Settings as Cog, Shapes, UserCog, Users as UsersIcon } from 'lucide-react'
-import Departments from './Departments'
-import HodAttendance from './HodAttendance'
-import Users from './Users'
-import Settings from './Settings'
-import PeopleManager from '../../components/management/PeopleManager'
-import AnnouncementManager from '../../components/management/AnnouncementManager'
-import ClubManager from '../../components/management/ClubManager'
-import EventManager from '../../components/management/EventManager'
-import NotificationsPage from '../NotificationsPage'
+const Departments = lazy(() => import('./Departments'))
+const HodAttendance = lazy(() => import('./HodAttendance'))
+const Users = lazy(() => import('./Users'))
+const Settings = lazy(() => import('./Settings'))
+const PeopleManager = lazy(() => import('../../components/management/PeopleManager'))
+const AnnouncementManager = lazy(() => import('../../components/management/AnnouncementManager'))
+const ClubManager = lazy(() => import('../../components/management/ClubManager'))
+const EventManager = lazy(() => import('../../components/management/EventManager'))
+const NotificationsPage = lazy(() => import('../NotificationsPage'))
 
 const AcademicManagement = lazy(() => import('./AcademicManagement'))
 const AdminDashboard = lazy(() => import('./AdminDashboard'))

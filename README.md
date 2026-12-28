@@ -14,7 +14,7 @@
 [![Express](https://img.shields.io/badge/Express-4-000000?style=for-the-badge&logo=express&logoColor=white)](https://expressjs.com/)
 [![SQLite](https://img.shields.io/badge/SQLite-better--sqlite3-003B57?style=for-the-badge&logo=sqlite&logoColor=white)](https://www.sqlite.org/)
 [![JWT](https://img.shields.io/badge/Auth-JWT%20%2B%20bcrypt-000000?style=for-the-badge&logo=jsonwebtokens&logoColor=white)](https://jwt.io/)
-[![Status](https://img.shields.io/badge/Status-Active%20Development-1f6f54?style=for-the-badge)](#remaining-development)
+[![Status](https://img.shields.io/badge/Status-Deployment%20Prepared-1f6f54?style=for-the-badge)](#remaining-development)
 
 <img src="assets/divider.svg" alt="" width="100%" />
 
@@ -278,7 +278,7 @@ Only recorded days count in the separate leave and OD totals. The percentage rem
 
 [![Node.js](https://img.shields.io/badge/Node.js-22.24.0-339933?style=flat-square&logo=nodedotjs&logoColor=white)](https://nodejs.org/)
 [![Express.js](https://img.shields.io/badge/Express.js-4.21-000000?style=flat-square&logo=express&logoColor=white)](https://expressjs.com/)
-[![Zod](https://img.shields.io/badge/Zod-3.24-3E67B1?style=flat-square&logo=zod&logoColor=white)](https://zod.dev/)
+[![Zod](https://img.shields.io/badge/Zod-4.6-3E67B1?style=flat-square&logo=zod&logoColor=white)](https://zod.dev/)
 [![Helmet](https://img.shields.io/badge/Helmet-8.0-000000?style=flat-square)](https://helmetjs.github.io/)
 [![Rate Limit](https://img.shields.io/badge/express--rate--limit-7.5-4B5563?style=flat-square)](https://express-rate-limit.mintlify.app/)
 
@@ -290,7 +290,7 @@ Only recorded days count in the separate leave and OD totals. The percentage rem
 ### Authentication
 
 [![JWT](https://img.shields.io/badge/jsonwebtoken-9.0-000000?style=flat-square&logo=jsonwebtokens&logoColor=white)](https://github.com/auth0/node-jsonwebtoken)
-[![bcrypt](https://img.shields.io/badge/bcrypt-5.1-1F2937?style=flat-square)](https://github.com/kelektiv/node.bcrypt.js)
+[![bcrypt](https://img.shields.io/badge/bcrypt-6.0-1F2937?style=flat-square)](https://github.com/kelektiv/node.bcrypt.js)
 [![cookie-parser](https://img.shields.io/badge/cookie--parser-1.4-4B5563?style=flat-square)](https://github.com/expressjs/cookie-parser)
 
 ### Development Tools
@@ -303,6 +303,8 @@ Only recorded days count in the separate leave and OD totals. The percentage rem
 ---
 
 ## Architecture
+
+Development uses Vite’s API proxy. Production uses one Express process to serve `frontend/dist` and `/api` behind an HTTPS reverse proxy. Deep React routes return `index.html`; unknown API routes and missing assets retain HTTP errors. Hashed assets receive immutable caching, while API responses use `no-store`.
 
 ```mermaid
 flowchart TD
@@ -338,7 +340,7 @@ CampusConnect/
 ├── backend/
 │   ├── src/
 │   │   ├── config/             # Environment variable loading & validation (env.js)
-│   │   ├── db/                 # SQLite connection, schema, academicSchema.js, initialization
+│   │   ├── db/                 # Connection, schema, academic schema, initialization, verified backup
 │   │   ├── middleware/         # JWT auth, role/dept guards, Zod validation, rate limits, error handler
 │   │   ├── routes/             # REST API handlers including academicRoutes.js and leaveRoutes.js
 │   │   ├── services/           # People, tokens, academicService.js, subjectService.js and leaveService.js
@@ -346,7 +348,7 @@ CampusConnect/
 │   │   ├── app.js              # Express application setup
 │   │   └── server.js           # HTTP server entrypoint
 │   ├── data/                   # Runtime SQLite database directory (campusconnect.db)
-│   ├── tests/                  # api.test.js, academics.test.js and leave.test.js
+│   ├── tests/                  # API, academic, leave and hardening regression suites
 │   ├── uploads/                # Runtime upload directory
 │   ├── .env.example            # Backend environment template
 │   └── package.json            # Backend scripts and dependencies
@@ -359,11 +361,13 @@ CampusConnect/
 │   │   ├── layouts/            # DashboardLayout (sidebar, topbar, responsive drawer)
 │   │   ├── pages/              # Role portals, academic and auth pages, shared LeaveManagement.jsx
 │   │   ├── services/           # Axios client (api.js), authService, dataService, access helpers
-│   │   └── styles/             # CSS variables, global, layout, and responsive stylesheets
+│   │   ├── styles/             # CSS variables, global, layout, and responsive stylesheets
+│   │   └── utils/              # Password and academic-calendar validation
 │   ├── .env.example            # Frontend environment template
 │   ├── package.json            # Frontend scripts and dependencies
 │   └── vite.config.js          # Vite dev server and /api proxy configuration
-├── scripts/dev.js              # Root development launcher
+├── docs/                       # Deployment service example and implementation report
+├── scripts/                    # dev.js, start.js and verify-startup.js
 ├── .env.example                # Combined environment reference
 ├── .gitignore
 ├── .nvmrc                      # Node 22.24.0
@@ -420,14 +424,24 @@ Enter the official identifier when creating an account. Check the spelling and l
 
 [↑ Contents](#table-of-contents)
 
+### Authentication security
+
+Student activation tokens expire after 24 hours; password-reset tokens expire after two hours. Only token hashes are stored, reissue invalidates earlier tokens, and consumption is single use. Mandatory staff password changes are enforced on every protected API before dashboard data is accessible. Passwords require at least eight characters, uppercase, lowercase, a digit and a special character, with a maximum of 72 UTF-8 bytes to avoid bcrypt truncation.
+
+JWT sessions expire according to `JWT_EXPIRES_IN` (default eight hours). Remembered cookies use the same lifetime. Online logout revokes the presented session; password changes/resets and account deactivation revoke all earlier sessions. React verifies sessions with the backend and clears stale data when accounts change.
+
+**Predictable staff initial passwords remain a risk:** knowing an ID lets someone attempt the first password change before the intended teacher/HOD. Mandatory changes protect dashboard access but cannot establish the first claimant’s identity. Distribute IDs privately, verify the recipient, complete onboarding promptly, and restrict network access during onboarding where practical. The retained policy is not suitable for unattended public account provisioning. Login attempts are limited by IP and account, and password-change attempts are also limited. Rate-limit counters are held in one process and reset on restart.
+
+The existing browser bearer-token storage remains; an XSS vulnerability could expose it. The server also sets HttpOnly, SameSite=Lax cookies (Secure in production), Helmet headers, explicit CORS and cross-site mutation checks. Offline logout clears browser token storage, but server-side revocation/cookie clearing requires a reachable backend; verify logout again once connected.
+
 ---
 
 ## Installation
 
 ### Prerequisites
 
-- **Node.js `22.24.0`** (pinned in `.nvmrc`; package engines allow `^20.19.0 || ^22.12.0 || ^26.0.0`)
-- **npm** (included with Node.js)
+- **Node.js `22.24.0`** (pinned in `.nvmrc`; package engines allow `^22.12.0 || ^24.0.0 || ^26.0.0`)
+- **npm 11.21+ or 12+** with support for the project’s install-script policy. Validation used Node 26.15.0 and npm 11.21.3; the other declared Node versions were not exercised in this review. SQLite 13 requires Node 22 or later.
 
 Verify your environment:
 
@@ -477,10 +491,12 @@ cp -n frontend/.env.example frontend/.env
 - **Backend (`backend/.env`):**
   - Required: `JWT_SECRET` (use a random secret of 32+ characters in production), `ADMIN_ID`, and `ADMIN_PASSWORD`.
   - Optional/defaults: `PORT=5000`, `NODE_ENV=development`, `CORS_ORIGIN=http://localhost:5173`, `DB_PATH=./data/campusconnect.db`, `JWT_EXPIRES_IN=8h`, `COOKIE_SECURE=false`, `BCRYPT_ROUNDS=10`.
-  - Admin credentials are never exposed in frontend code or API responses.
+  - Set your own values for the blank secret and password fields in the template before starting. Generate a secret with `node -e "console.log(require('node:crypto').randomBytes(48).toString('base64url'))"`.
+  - `TRUST_PROXY` defaults to no trusted proxy; configure it to match the actual HTTPS proxy topology. `SERVE_FRONTEND` defaults to true in production and false in development.
+  - Admin credentials are never exposed in frontend code or API responses. The root `.env.example` is a reference; only `backend/.env` is loaded at runtime. Process environment variables take precedence.
 - **Frontend (`frontend/.env`):**
   - API requests default to the same-origin `/api` path and use the Vite development proxy.
-  - Optionally set `VITE_BACKEND_URL=http://127.0.0.1:5000` to override the development proxy target, or `VITE_API_URL` for a directly hosted API.
+  - Optionally set `VITE_BACKEND_URL=http://127.0.0.1:5000` to override the development proxy target. Leave `VITE_API_URL` unset for the recommended same-origin deployment. Remove old localhost API overrides before production builds. Use an HTTPS `VITE_API_URL` ending in `/api` only for a separately hosted API on the same site. Vite variables are public build-time settings.
 
 **Next** → [Start both services](#running-the-application)
 
@@ -520,7 +536,7 @@ Set `PORT` to choose the preferred backend port. Vite receives the selected back
 npm run frontend   # Start only the Vite frontend dev server
 npm run backend    # Start only the Express backend in watch mode
 npm run build      # Build the frontend production bundle
-npm start          # Preview built frontend + start backend (run npm run build first)
+npm start          # Production Express server + built frontend (configure production env first)
 ```
 
 </details>
@@ -730,43 +746,30 @@ Attendance history includes `indicator`. The existing `/attendance/reports/summa
 
 ## Testing
 
-**Last verified run** · 49 tests passed across three suites · Vite production build passed
-
-[API and security tests](backend/tests/api.test.js) · [Academic tests](backend/tests/academics.test.js) · [Leave tests](backend/tests/leave.test.js)
-
-Run the backend test suite and frontend production build from the repository root:
+**Verified 28 December 2026:** 60 backend tests passed across four suites, zero failures/skips; the Vite production build passed. Checks used isolated temporary SQLite databases. No browser automation was performed.
 
 ```bash
-npm test    # Runs backend tests (node --test tests/*.test.js)
-npm run build   # Builds frontend production bundle via Vite
+npm test                # Existing workflows and security/migration regressions
+npm run build           # Production frontend build
+npm run test:startup    # HTTP/process checks; run the build first
+npm ls --depth=0        # Workspace dependency consistency
+npm audit              # Registry advisory check
+git diff --check
+git diff --cached --check
 ```
 
-<details>
-<summary><strong>Testing Details — Automated Suite Coverage</strong></summary>
+| Suite | Verified coverage |
+| --- | --- |
+| [API and security](backend/tests/api.test.js) | 18 tests: all roles, manual IDs, initial passwords, activation expiry/single use, logout, department isolation, class and attendance permissions, events, notifications and persistence |
+| [Academic management](backend/tests/academics.test.js) | 14 tests: calendar validation, semesters, faculty eligibility/history, rosters, progression/exclusions/graduation, stale previews, rollback and historical preservation |
+| [Leave management](backend/tests/leave.test.js) | 17 tests: all review hierarchies, isolation/transfers, overlaps, withdrawals, notification rollback, attendance/OD integration and unchanged percentages |
+| [Hardening regressions](backend/tests/hardening.test.js) | 11 tests: all-session revocation, reactivation, mandatory password gates, transferred advisors, bcrypt byte limits, invalid requests, JWT algorithms/expiry, legacy migration, retained attendance and verified backup/restoration |
 
-The backend test suite in `backend/tests/api.test.js` runs against an isolated temporary SQLite database and covers:
-- Environment-based Admin initialization and unified 4-role login
-- Manual account creation and login, leading zeros, whitespace trimming, ID searches, immutable IDs, concurrent duplicate requests and case-insensitive uniqueness across roles
-- Unauthenticated request rejection (`401`), `Cache-Control: no-store`, tampered JWT rejection, and JWT revocation on logout
-- Teacher department scoping and announcement ownership restrictions
-- HOD department isolation, event capacity enforcement, and cancellation notifications
-- Admin user activation/deactivation, department deletion protection, and persistence across DB close/reopen
-- Student pagination/filtering, club join/leave/duplicate checks, expired announcement filtering, event registration deadlines, and notification CRUD
-- Single-use student activation tokens, expired/reused token rejection, forced first-login password changes, and token renewal
-- Independent HOD creation, atomic department creation with `hodId` assignment, transaction rollback on conflict, and HOD replacement/removal
-- Class management, advisor attendance, teacher and HOD attendance, reports and preservation of attendance history
+The [startup checker](scripts/verify-startup.js) verified root production startup, SPA routes, static assets, security headers, configured cookie expiry, authentication throttling, login, API health and a restart using the same temporary database. It also verified root development startup, direct/proxied health, login and bootstrap. The shutdown handler exited cleanly after an internally emitted SIGTERM; real Linux service-manager signals were not tested on this Windows host.
 
-`backend/tests/academics.test.js` uses a separate temporary SQLite database. It checks empty states, reversed and overlapping dates, year boundaries, field-specific validation, date picker bounds and leap-day auto-fill. It also covers all eight semesters, department isolation, duplicate prevention, faculty eligibility and history, cross-section rosters, student and class changes, exclusions, graduation consent, stale previews, transaction rollback and history preservation.
+The initial JavaScript chunk decreased from 437.99 kB (137.32 kB gzip) to approximately 381 kB (124 kB gzip) by extending existing lazy loading. This is bundle output, not a measured browser loading-time improvement. The lazy chart chunk remains approximately 167 kB.
 
-**Verified for the manual ID and calendar update** — All 32 tests passed across both suites. The Vite production build succeeded. The root development launcher served the frontend and API, including an authenticated Admin overview through the Vite proxy, using a temporary database. Browser interaction was not tested.
-
-`backend/tests/leave.test.js` uses a fresh temporary database per test. It covers all three approval paths, advisor conflicts, authorization and transfers, invalid and overlapping dates, withdrawals, notification delivery and rollback, class archival, attendance indicators, stale marks and unchanged attendance percentages.
-
-**Leave Management verification** — All 49 backend tests passed across three suites, including 17 leave tests. The Vite production build passed. Root `npm run dev` served the frontend, direct and proxied API health checks, and authenticated Admin leave summary and queue requests using a temporary database. Browser interactions were outside this verification.
-
-*Note: No lint script is currently configured in the root or workspace `package.json` files.*
-
-</details>
+`npm install`, `npm ci` and `npm ls --depth=0` passed. The advisory scan reported zero vulnerabilities after the bcrypt/Zod updates. The SQLite source snapshot passed integrity/foreign-key checks, and hashing confirmed source files remained unchanged. See the [implementation report](docs/IMPLEMENTATION_REPORT.md) for findings and limitations. No lint script or frontend interaction-test suite is configured.
 
 [↑ Contents](#table-of-contents)
 
@@ -782,21 +785,18 @@ The backend test suite in `backend/tests/api.test.js` runs against an isolated t
 ### Features Requiring Further Verification
 - **Interactive End-to-End Browser Testing:** Full live browser click-through across all four dashboards, browser back-navigation after logout, and responsive layouts should be verified in a live browser session.
 - **Token Delivery Channel:** Account activation and password reset tokens are currently displayed once in the management modal for manual sharing; email/SMS delivery is not integrated.
-- **File Uploads:** `backend/uploads/` exists as a runtime directory, but file upload endpoints and production storage are not yet implemented.
+- **Deployment acceptance:** Perform manual role/responsive checks and a restore drill on the selected host. HTTPS proxy and Linux service installation need verification in that environment.
 
 <details>
 <summary><strong>Planned Enhancements</strong></summary>
 
-The following modules are planned for future releases and are not yet implemented in the current codebase:
+The following modules are future enhancements and are not implemented:
 
-- **Subject-wise Attendance** will link attendance to semester offerings.
-- **Examination and Result Management** will track exams, marks and published results.
-- **Academic Analytics** will report on academic performance across terms.
-- **Timetable Management:** Department and section schedule builder for faculty and students.
-- **Assignment Management:** Faculty assignment publishing and student submission tracking.
-- **Internal Marks Management:** Assessment mark entry, moderation, and student grade views.
-- **Placement Management:** Campus drive listings, eligibility filtering, and student placement tracking.
-- **AI College Assistant:** Conversational assistant for campus notices, schedules, and portal help.
+- Examination and result management.
+- Timetable management.
+- Assignment management.
+- Academic analytics.
+- Placement management.
 
 </details>
 
@@ -804,10 +804,55 @@ The following modules are planned for future releases and are not yet implemente
 
 ## Deployment
 
-1. **Build the Frontend:** Run `npm run build` to generate static assets in `frontend/dist/`. Host on a static host or reverse proxy with SPA fallback routing to `index.html`.
-2. **Configure Production Environment Variables:**
-   - Set `NODE_ENV=production`, a unique 32+ character `JWT_SECRET`, secure `ADMIN_ID` and `ADMIN_PASSWORD`, `COOKIE_SECURE=true` (over HTTPS), and `CORS_ORIGIN` set to the deployed frontend origin.
-   - Set `VITE_USE_MOCK=false` and `VITE_API_URL` to the deployed backend API URL before building the frontend.
-3. **Persist SQLite Storage:** Deploy the Node.js backend (`npm run start --workspace=backend`) on a host with persistent disk storage for `backend/data/campusconnect.db` (accounting for SQLite WAL `-wal` and `-shm` files during backups).
+Use one Node/Express instance on a VM or managed Node host with persistent local disk, behind an HTTPS reverse proxy. Express serves the React build and the REST API on the same origin. A static-only host, ephemeral/serverless filesystem, shared network filesystem or horizontally scaled SQLite writers are unsuitable for this configuration.
+
+### Build and run
+
+```bash
+npm ci
+npm test
+npm run build
+npm run test:startup
+npm start
+```
+
+`npm start` selects production mode and requires the built frontend. Run the checks before changing to production credentials, and inject the settings below for the final start. For an API-only deployment, set `NODE_ENV=production` and `SERVE_FRONTEND=false` before `npm run start --workspace=backend`. Vite preview is only a local preview command.
+
+| Production variable | Required setting |
+| --- | --- |
+| `NODE_ENV` | `production` (root start sets this automatically) |
+| `PORT` | Internal HTTP port, default `5000` |
+| `DB_PATH` | Absolute persistent local-disk path, e.g. `/var/lib/campusconnect/campusconnect.db` |
+| `JWT_SECRET` | Unique random secret, at least 32 characters; placeholders are rejected |
+| `JWT_EXPIRES_IN` | Positive lifetime, e.g. `8h` |
+| `COOKIE_SECURE` | `true`; access the application through HTTPS |
+| `CORS_ORIGIN` | Explicit comma-separated HTTPS origins, e.g. `https://portal.your-college.edu`; no wildcard or trailing slash |
+| `ADMIN_ID`, `ADMIN_PASSWORD` | Bootstrap identifier and unique password (12+ characters, at most 72 UTF-8 bytes); existing credentials are never reset |
+| `BCRYPT_ROUNDS` | Integer 10–15; benchmark the host before raising the cost |
+| `TRUST_PROXY` | Empty for direct connections; `1` only if every request passes through exactly one trusted proxy |
+| `SERVE_FRONTEND` | Defaults to `true` in production; built assets must be present |
+
+Keep the database directory writable by the service account, including SQLite WAL/SHM files. Keep environment files private and outside the served frontend; do not inject secrets into `VITE_*`. Restrict the internal port to the trusted proxy and ensure it overwrites forwarded headers. Same-origin hosting preserves the existing SameSite cookie behavior. Arbitrary cross-site frontend/API hosting is intentionally unsupported.
+
+The [systemd service example](docs/campusconnect.service.example) uses a dedicated user, persistent storage and `Restart=on-failure`. Adapt executable paths and create the service user/storage/environment file on the host before installation. The server handles SIGINT/SIGTERM, drains HTTP connections and closes SQLite, with a ten-second shutdown limit. Use the hosting platform’s equivalent restart policy if systemd is unavailable. Monitor `GET /api/health` (200 when SQLite responds, 503 otherwise) and disk capacity. No hosting resource or public deployment has been created.
+
+SQLite 13 ships native prebuilds. The existing npm install-script policy explicitly denies its unnecessary rebuild hook, avoiding an npm native-build detection issue; esbuild and bcrypt retain their approved hooks. Use the supported npm version and the root lockfile. Avoid `--dangerously-allow-all-scripts`, which bypasses that policy.
+
+### Backup and recovery
+
+```bash
+npm run backup --workspace=backend -- /secure/backups/campusconnect-YYYYMMDD-HHMM.db
+```
+
+The command requires an existing source database, uses SQLite’s online backup API to include committed WAL data, refuses overwrite and verifies integrity/foreign keys. Use a unique destination each time, restrict access (Windows also needs an appropriate ACL), encrypt off-host copies, and schedule backups/retention with the host. Back up before releases/migrations. Copying only a live `.db` file can miss WAL transactions; the [SQLite backup documentation](https://www.sqlite.org/backup.html) describes consistent snapshots.
+
+To restore:
+
+1. Stop the application and all other writers. Preserve the current database and its WAL/SHM files together in a separate recovery directory.
+2. Copy a verified standalone backup into a **new empty persistent directory**. Do not place it alongside old WAL/SHM files or overwrite the only recovery copy.
+3. Set `DB_PATH` to that new file, grant the service account directory access, and start the application. Startup applies additive migrations and retains existing administrator credentials.
+4. Check health, login, academic history, attendance and leave records. Keep the prior directory until acceptance, and rehearse this process on a test host.
+
+Do not run legacy reset/seed utilities against production. Test fixtures remain restricted to automated temporary databases. Seven previously tracked backup files were removed from the current Git index while their local copies were preserved. **Earlier Git commits still contain those backups:** review repository exposure, rotate potentially exposed credentials/secrets and arrange coordinated history cleanup before sharing publicly. No history rewrite or push was performed.
 
 [↑ Back to top](#campusconnect) · [Contents](#table-of-contents)

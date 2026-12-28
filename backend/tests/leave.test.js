@@ -52,7 +52,7 @@ describe('Leave management', () => {
     env.dbPath = path.join(temp, ++sequence + '.db')
     db = (await initializeDatabase()).db
     db.exec(`INSERT INTO departments (id, code, name, hod_id, created_at, updated_at)
-      VALUES ('d','CS','Computing','head','',''), ('other','EE','Electrical','outside','','')`)
+      VALUES ('d','CS','Computing',NULL,'',''), ('other','EE','Electrical',NULL,'','')`)
     function person(id, role, dept = 'd') {
       db.prepare(`INSERT INTO users (id,login_id,password_hash,role,name,email,phone,department_id,created_at,updated_at)
         VALUES (?,?,'!',?,?,'','',?,'','')`).run(id, id, role, id, dept)
@@ -60,6 +60,7 @@ describe('Leave management', () => {
     }
     person('head', 'hod')
     person('outside', 'hod', 'other')
+    db.exec("UPDATE departments SET hod_id='head' WHERE id='d'; UPDATE departments SET hod_id='outside' WHERE id='other';")
     for (const id of ['advisor','co','free','another']) person(id, 'teacher')
     person('alice', 'student')
     person('bob', 'student')

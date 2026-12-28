@@ -19,4 +19,14 @@ const authLimiter = rateLimit({
   message: { message: 'Too many authentication attempts. Please try again later.' },
 })
 
-module.exports = { apiLimiter, authLimiter }
+const accountLoginLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  max: isTest ? 1000 : 10,
+  keyGenerator: req => req.body.loginId.toLowerCase(),
+  skipSuccessfulRequests: true,
+  standardHeaders: true,
+  legacyHeaders: false,
+  message: { message: 'Too many failed attempts for this account. Please try again later.' },
+})
+
+module.exports = { apiLimiter, authLimiter, accountLoginLimiter }

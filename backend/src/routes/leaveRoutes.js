@@ -10,7 +10,7 @@ const { submitLeave, transitionLeave, listLeave, attendanceLeave } = require('..
 const router = express.Router()
 const date = z.string().date('Enter a valid calendar date.').refine(value => !value.startsWith('0000-'), 'Invalid year.')
 const application = z.object({
-  leaveType: z.enum(LEAVE_TYPES, { errorMap: () => ({ message: 'Select a supported leave type.' }) }),
+  leaveType: z.enum(LEAVE_TYPES, { error: 'Select a supported leave type.' }),
   startDate: date,
   endDate: date,
   reason: z.string().trim().min(1, 'Enter the reason for leave.'),
@@ -56,7 +56,7 @@ function change(action, nextStatus, fields) {
 }
 
 change('approve', 'approved', { remarks: z.string().trim().optional() })
-change('reject', 'rejected', { remarks: z.string({ required_error: 'Rejection remarks are required.' }).trim().min(1, 'Rejection remarks are required.') })
+change('reject', 'rejected', { remarks: z.string({ error: 'Rejection remarks are required.' }).trim().min(1, 'Rejection remarks are required.') })
 change('withdraw', 'withdrawn', {})
 
 module.exports = router

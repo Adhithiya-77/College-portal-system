@@ -1,12 +1,12 @@
 import { lazy } from 'react'
 import { CalendarRange, BookOpen, Bell, CalendarCheck, CalendarDays, ClipboardCheck, LayoutDashboard, Megaphone, Shapes, UserRound } from 'lucide-react'
-import StudentDashboard from './StudentDashboard'
-import StudentAttendance from './StudentAttendance'
-import ClubActivities from './ClubActivities'
-import StudentEvents from './StudentEvents'
-import AnnouncementManager from '../../components/management/AnnouncementManager'
-import NotificationsPage from '../NotificationsPage'
-import ProfilePage from '../ProfilePage'
+const StudentDashboard = lazy(() => import('./StudentDashboard'))
+const StudentAttendance = lazy(() => import('./StudentAttendance'))
+const ClubActivities = lazy(() => import('./ClubActivities'))
+const StudentEvents = lazy(() => import('./StudentEvents'))
+const AnnouncementManager = lazy(() => import('../../components/management/AnnouncementManager'))
+const NotificationsPage = lazy(() => import('../NotificationsPage'))
+const ProfilePage = lazy(() => import('../ProfilePage'))
 
 const MyAcademics = lazy(() => import('./MyAcademics'))
 

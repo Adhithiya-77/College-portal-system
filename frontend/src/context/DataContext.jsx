@@ -1,4 +1,4 @@
-import { createContext, useCallback, useContext, useEffect, useState } from 'react'
+import { createContext, useCallback, useContext, useEffect, useRef, useState } from 'react'
 import * as service from '../services/dataService'
 import { EMPTY_DB } from '../services/dataService'
 import { useAuth } from './AuthContext'
@@ -11,21 +11,24 @@ export function DataProvider({ children }) {
   const [loading, setLoading] = useState(false)
   const [toast, setToast] = useState(null)
   const [error, setError] = useState('')
+  const requestVersion = useRef(0)
 
   const loadData = useCallback(async () => {
+    const version = ++requestVersion.current
     setLoading(true)
     setError('')
     try {
       const snapshot = await service.fetchAll()
-      setDb(snapshot)
+      if (version === requestVersion.current) setDb(snapshot)
     } catch (e) {
-      setError(e.message || 'Could not load portal data.')
+      if (version === requestVersion.current) setError(e.message || 'Could not load portal data.')
     } finally {
-      setLoading(false)
+      if (version === requestVersion.current) setLoading(false)
     }
   }, [])
 
   useEffect(() => {
+    requestVersion.current += 1
     if (status === 'authenticated' && user && !user.mustChangePassword) {
       loadData()
     } else if (status === 'unauthenticated' || status === 'error' || user?.mustChangePassword) {
@@ -33,6 +36,7 @@ export function DataProvider({ children }) {
       setError('')
       setLoading(false)
     }
+    return () => { requestVersion.current += 1 }
   }, [status, user?.id, user?.mustChangePassword, loadData])
 
   useEffect(() => {
@@ -43,12 +47,15 @@ export function DataProvider({ children }) {
 
   // Runs a service call, refreshes state and reports the outcome.
   const run = useCallback(async (call, message, onError) => {
+    const version = requestVersion.current
     try {
       const next = await call(service)
+      if (version !== requestVersion.current) return false
       if (next) setDb(next)
       if (message) setToast({ text: message })
       return true
     } catch (e) {
+      if (version !== requestVersion.current) return false
       if (!onError?.(e)) setToast({ text: e.message, error: true })
       return false
     }

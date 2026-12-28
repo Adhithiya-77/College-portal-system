@@ -7,7 +7,7 @@ CREATE TABLE IF NOT EXISTS departments (
   code TEXT NOT NULL UNIQUE COLLATE NOCASE,
   name TEXT NOT NULL,
   description TEXT NOT NULL DEFAULT '',
-  hod_id TEXT UNIQUE,
+  hod_id TEXT UNIQUE REFERENCES users(id) ON DELETE RESTRICT,
   status TEXT NOT NULL DEFAULT 'active' CHECK (status IN ('active', 'inactive')),
   created_at TEXT NOT NULL,
   updated_at TEXT NOT NULL
@@ -314,6 +314,7 @@ const COLUMN_MIGRATIONS = [
   ['users', 'account_status', "TEXT NOT NULL DEFAULT 'active'"],
   ['users', 'account_activated_at', 'TEXT'],
   ['users', 'password_changed_at', 'TEXT'],
+  ['users', 'session_version', 'INTEGER NOT NULL DEFAULT 0'],
   ['students', 'class_id', 'TEXT REFERENCES classes(id) ON DELETE SET NULL'],
   ['announcements', 'creator_role', "TEXT DEFAULT ''"],
   ['announcements', 'expiry_date', "TEXT DEFAULT ''"],
@@ -346,9 +347,38 @@ function ensureColumns(db) {
 
 function applySchema(db) {
   db.transaction(() => {
-    db.exec(SCHEMA_SQL)
+    // Legacy tables may lack columns used by indexes. Add columns first.
+    const indexes = SCHEMA_SQL.match(/CREATE (?:UNIQUE )?INDEX[^;]+;/g) || []
+    db.exec(SCHEMA_SQL.replace(/CREATE (?:UNIQUE )?INDEX[^;]+;/g, ''))
     ensureColumns(db)
+    db.exec(indexes.join('\n'))
     db.exec(ACADEMIC_SQL)
+    db.exec(`
+      CREATE INDEX IF NOT EXISTS idx_students_class ON students(class_id);
+      CREATE TRIGGER IF NOT EXISTS invalidate_user_sessions
+      AFTER UPDATE OF password_hash, active, account_status ON users
+      WHEN NEW.password_hash IS NOT OLD.password_hash OR NEW.active IS NOT OLD.active
+        OR NEW.account_status IS NOT OLD.account_status
+      BEGIN
+        UPDATE users SET session_version = session_version + 1 WHERE id = NEW.id;
+      END;
+      CREATE TRIGGER IF NOT EXISTS validate_department_hod_insert
+      BEFORE INSERT ON departments WHEN NEW.hod_id IS NOT NULL
+        AND NOT EXISTS (SELECT 1 FROM users WHERE id = NEW.hod_id AND role = 'hod')
+      BEGIN SELECT RAISE(ABORT, 'Invalid department HOD reference'); END;
+      CREATE TRIGGER IF NOT EXISTS validate_department_hod_update
+      BEFORE UPDATE OF hod_id ON departments WHEN NEW.hod_id IS NOT NULL
+        AND NOT EXISTS (SELECT 1 FROM users WHERE id = NEW.hod_id AND role = 'hod')
+      BEGIN SELECT RAISE(ABORT, 'Invalid department HOD reference'); END;
+      CREATE TRIGGER IF NOT EXISTS preserve_attendance_history
+      BEFORE DELETE ON users WHEN EXISTS (SELECT 1 FROM student_attendance WHERE user_id = OLD.id)
+        OR EXISTS (SELECT 1 FROM teacher_attendance WHERE user_id = OLD.id)
+        OR EXISTS (SELECT 1 FROM hod_attendance WHERE user_id = OLD.id)
+      BEGIN SELECT RAISE(ABORT, 'Attendance history must be retained. Deactivate this account instead.'); END;
+      CREATE TRIGGER IF NOT EXISTS preserve_department_hod_reference
+      BEFORE DELETE ON users WHEN EXISTS (SELECT 1 FROM departments WHERE hod_id = OLD.id)
+      BEGIN SELECT RAISE(ABORT, 'Remove the department HOD assignment before deleting this account.'); END;
+    `)
   })()
 }
 

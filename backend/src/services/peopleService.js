@@ -13,7 +13,7 @@ const SELECT_STUDENT = `
 
 function accountIdSchema(label) {
   const required = `${label} is required.`
-  return z.string({ required_error: required, invalid_type_error: `${label} must be text.` })
+  return z.string({ error: issue => issue.input === undefined ? required : `${label} must be text.` })
     .trim().min(1, required).max(20, `${label} cannot exceed 20 characters.`)
     .regex(/^(?=.*[A-Za-z0-9])[A-Za-z0-9-]+$/, 'Use letters, numbers and hyphens, with at least one letter or number.')
 }

@@ -34,7 +34,7 @@ function authenticate(req, _res, next) {
 
   let payload
   try {
-    payload = jwt.verify(token, env.jwtSecret)
+    payload = jwt.verify(token, env.jwtSecret, { algorithms: ['HS256'] })
   } catch {
     return next(new AppError(401, 'Invalid or expired session. Please sign in again.'))
   }
@@ -50,6 +50,9 @@ function authenticate(req, _res, next) {
   const loaded = loadAuthenticatedUser(db, payload.sub)
   if (!loaded) {
     return next(new AppError(401, 'User account not found.'))
+  }
+  if ((payload.ver ?? 0) !== loaded.row.session_version) {
+    return next(new AppError(401, 'Session has been revoked. Please sign in again.'))
   }
   if (loaded.user.accountStatus === 'pending') {
     return next(new AppError(403, 'Account is pending activation. Please activate your account first.'))

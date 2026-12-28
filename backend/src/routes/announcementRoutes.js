@@ -117,13 +117,14 @@ router.get(
     const d = today()
     const rows = db.prepare('SELECT * FROM announcements ORDER BY date DESC, created_at DESC').all()
     const visible = rows
-      .map(serializeAnnouncement)
-      .filter((a) => {
+      .filter((row) => {
+        const a = serializeAnnouncement(row)
         if (req.user.role === 'admin') return true
-        if (canManageAnnouncement(req.user, rows.find((r) => r.id === a.id))) return true
+        if (canManageAnnouncement(req.user, row)) return true
         const notExpired = a.status !== 'archived' && (!a.expiryDate || a.expiryDate >= d)
         return notExpired && (a.authorId === req.user.id || matchesTarget(a.target, req.user))
       })
+      .map(serializeAnnouncement)
     res.json(visible)
   }),
 )

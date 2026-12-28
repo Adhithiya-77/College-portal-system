@@ -6,8 +6,8 @@ const env = require('../config/env')
 const { getDb } = require('../db/connection')
 const { authenticate, extractToken } = require('../middleware/auth')
 const { validateBody } = require('../middleware/validate')
-const { authLimiter } = require('../middleware/rateLimit')
-const { issueAccountToken, consumeAccountToken } = require('../services/tokenService')
+const { authLimiter, accountLoginLimiter } = require('../middleware/rateLimit')
+const { consumeAccountToken } = require('../services/tokenService')
 const { validateStrongPassword } = require('../utils/passwordPolicy')
 const { AppError, asyncHandler } = require('../utils/errors')
 const { serializeUserAuth } = require('../utils/serializers')
@@ -18,8 +18,8 @@ const { recordAudit } = require('../utils/audit')
 const router = express.Router()
 
 const loginSchema = z.object({
-  loginId: z.string().trim().min(1, 'Enter your Login ID.'),
-  password: z.string().min(1, 'Enter your password.'),
+  loginId: z.string().trim().min(1, 'Enter your Login ID.').max(100),
+  password: z.string().min(1, 'Enter your password.').max(1024),
   remember: z.boolean().optional().default(false),
 })
 
@@ -45,7 +45,7 @@ const resetPasswordSchema = z.object({
   confirmPassword: z.string().min(1, 'Confirm password is required.'),
 })
 
-function cookieOptions(remember = false) {
+function cookieOptions(remember = false, token) {
   const opts = {
     httpOnly: true,
     sameSite: 'lax',
@@ -53,14 +53,14 @@ function cookieOptions(remember = false) {
     path: '/',
   }
   if (remember) {
-    opts.maxAge = 8 * 60 * 60 * 1000
+    opts.maxAge = Math.max(0, jwt.decode(token).exp * 1000 - Date.now())
   }
   return opts
 }
 
 function signUserToken(userRow, remember = false) {
   const jti = uid('jti')
-  const token = jwt.sign({ sub: userRow.id, role: userRow.role, jti, rem: Boolean(remember) }, env.jwtSecret, {
+  const token = jwt.sign({ sub: userRow.id, role: userRow.role, jti, ver: userRow.session_version, rem: Boolean(remember) }, env.jwtSecret, {
     expiresIn: env.jwtExpiresIn,
   })
   return { token, jti }
@@ -76,6 +76,7 @@ router.post(
   '/login',
   authLimiter,
   validateBody(loginSchema),
+  accountLoginLimiter,
   asyncHandler(async (req, res) => {
     const { loginId, password, remember } = req.body
     const db = getDb()
@@ -125,7 +126,7 @@ router.post(
       ipAddress: req.ip,
     })
 
-    res.cookie('cc_token', token, cookieOptions(remember))
+    res.cookie('cc_token', token, cookieOptions(remember, token))
     res.json({ user, token })
   }),
 )
@@ -159,6 +160,8 @@ router.post(
             account_activated_at = ?, must_change_password = 0, password_changed_at = ?, updated_at = ?
         WHERE id = ?
       `).run(passwordHash, now, now, now, targetUser.id)
+
+      db.prepare('UPDATE account_tokens SET invalidated_at = ? WHERE user_id = ? AND used_at IS NULL AND invalidated_at IS NULL').run(now, targetUser.id)
 
       recordAudit(db, {
         actor: { id: targetUser.id, name: targetUser.name, role: targetUser.role },
@@ -205,6 +208,8 @@ router.post(
         WHERE id = ?
       `).run(passwordHash, now, now, now, targetUser.id)
 
+      db.prepare('UPDATE account_tokens SET invalidated_at = ? WHERE user_id = ? AND used_at IS NULL AND invalidated_at IS NULL').run(now, targetUser.id)
+
       recordAudit(db, {
         actor: { id: targetUser.id, name: targetUser.name, role: targetUser.role },
         action: 'RESET_PASSWORD',
@@ -229,7 +234,7 @@ router.post(
 
     if (token) {
       try {
-        const payload = jwt.verify(token, env.jwtSecret)
+        const payload = jwt.verify(token, env.jwtSecret, { algorithms: ['HS256'] })
         if (payload?.jti) {
           db.prepare(
             'INSERT OR IGNORE INTO revoked_tokens (jti, user_id, expires_at, revoked_at) VALUES (?, ?, ?, ?)',
@@ -274,6 +279,7 @@ router.get(
 
 router.post(
   '/change-password',
+  authLimiter,
   authenticate,
   validateBody(changePasswordSchema),
   asyncHandler(async (req, res) => {
@@ -302,6 +308,8 @@ router.post(
         now,
         req.user.id,
       )
+
+      db.prepare('UPDATE account_tokens SET invalidated_at = ? WHERE user_id = ? AND used_at IS NULL AND invalidated_at IS NULL').run(now, req.user.id)
 
       // Revoke the previous token jti and renew session cleanly.
       if (req.tokenPayload?.jti) {
@@ -340,7 +348,7 @@ router.post(
       updatedRow.role === 'student' ? db.prepare('SELECT * FROM students WHERE user_id = ?').get(updatedRow.id) : null
     const { token: freshToken } = signUserToken(updatedRow, Boolean(req.tokenPayload?.rem))
 
-    res.cookie('cc_token', freshToken, cookieOptions(Boolean(req.tokenPayload?.rem)))
+    res.cookie('cc_token', freshToken, cookieOptions(Boolean(req.tokenPayload?.rem), freshToken))
     res.json({
       message: 'Password updated successfully.',
       user: serializeUserAuth(updatedRow, studentRow),
