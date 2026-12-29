@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { Link, Navigate, useLocation, useNavigate } from 'react-router-dom'
-import { Eye, EyeOff, Lock, User } from 'lucide-react'
+import { ArrowRight, BookOpen, CalendarDays, Eye, EyeOff, Lock, Megaphone, User } from 'lucide-react'
 import Logo from '../../components/Logo'
 import Modal from '../../components/Modal'
 import RecordForm from '../../components/RecordForm'
@@ -77,56 +77,67 @@ export default function LoginPage() {
   }
 
   return (
-    <main className="login">
-      <section className="login-brand">
-        <Logo />
-        <div>
-          <h2>College Management Portal</h2>
-          <p>Announcements, clubs, events and academic records in one place for students, faculty and administration.</p>
+    <main className="login-sign-in">
+      <Logo />
+      <form className="login-form" onSubmit={submit} autoComplete="off" noValidate>
+        <h1>Sign in</h1>
+        <p className="login-hint">Student register number, Faculty, HOD or Admin ID.</p>
+        {sessionNotice && !errors.form && <div className="alert" role="status">{sessionNotice}</div>}
+        {errors.form && <div className="alert" role="alert">{errors.form}</div>}
+
+        <div className="field">
+          <label htmlFor="loginId">Login ID</label>
+          <div className="input-icon">
+            <User size={20} aria-hidden="true" />
+            <input id="loginId" name="loginId" autoComplete="off" value={loginId} aria-invalid={!!errors.loginId} aria-describedby={errors.loginId ? 'loginId-error' : undefined} onChange={(e) => setLoginId(e.target.value)} />
+          </div>
+          {errors.loginId && <small id="loginId-error" className="error" role="alert">{errors.loginId}</small>}
         </div>
-        <small>Authorised users only</small>
-      </section>
-      <section className="login-main">
-        <form className="login-form" onSubmit={submit} autoComplete="off" noValidate>
-          <div className="login-mobile-logo"><Logo /></div>
-          <h1>Sign in</h1>
-          <p className="muted">Use your student register number, Faculty ID, HOD ID or Admin ID.</p>
-          {sessionNotice && !errors.form && <div className="alert" role="status">{sessionNotice}</div>}
-          {errors.form && <div className="alert" role="alert">{errors.form}</div>}
 
-          <div className="field">
-            <label htmlFor="loginId">Login ID</label>
-            <div className="input-icon">
-              <User size={17} />
-              <input id="loginId" name="loginId" autoComplete="off" value={loginId} aria-invalid={!!errors.loginId} onChange={(e) => setLoginId(e.target.value)} />
-            </div>
-            {errors.loginId && <small className="error">{errors.loginId}</small>}
+        <div className="field">
+          <label htmlFor="password">Password</label>
+          <div className="input-icon">
+            <Lock size={20} aria-hidden="true" />
+            <input id="password" name="password" type={show ? 'text' : 'password'} autoComplete="new-password" value={password} aria-invalid={!!errors.password} aria-describedby={errors.password ? 'password-error' : undefined} onChange={(e) => setPassword(e.target.value)} />
+            <button type="button" onClick={() => setShow(!show)} aria-label={show ? 'Hide password' : 'Show password'}>
+              {show ? <EyeOff size={20} /> : <Eye size={20} />}
+            </button>
           </div>
+          {errors.password && <small id="password-error" className="error" role="alert">{errors.password}</small>}
+        </div>
 
-          <div className="field">
-            <label htmlFor="password">Password</label>
-            <div className="input-icon">
-              <Lock size={17} />
-              <input id="password" name="password" type={show ? 'text' : 'password'} autoComplete="new-password" value={password} aria-invalid={!!errors.password} onChange={(e) => setPassword(e.target.value)} />
-              <button type="button" onClick={() => setShow(!show)} aria-label={show ? 'Hide password' : 'Show password'}>
-                {show ? <EyeOff size={17} /> : <Eye size={17} />}
-              </button>
-            </div>
-            {errors.password && <small className="error">{errors.password}</small>}
-          </div>
+        <div className="login-options">
+          <label><input type="checkbox" checked={remember} onChange={(e) => setRemember(e.target.checked)} />Remember me</label>
+          <button type="button" className="link-btn" onClick={() => setForgot(true)}>Forgot password?</button>
+        </div>
 
-          <div className="login-options">
-            <label><input type="checkbox" checked={remember} onChange={(e) => setRemember(e.target.checked)} />Remember me</label>
-            <button type="button" className="link-btn" onClick={() => setForgot(true)}>Forgot password?</button>
-          </div>
+        <button type="submit" className="btn btn-block" disabled={busy}>
+          {busy ? 'Signing in…' : 'Sign in'}
+          <ArrowRight size={18} aria-hidden="true" />
+        </button>
 
-          <button className="btn btn-gold btn-block" disabled={busy}>{busy ? 'Signing in…' : 'Login'}</button>
+        <div className="login-links">
+          <Link to="/activate-account" className="link-btn">Activate student account</Link>
+          <Link to="/reset-password" className="link-btn">Have a reset token?</Link>
+        </div>
+      </form>
 
-          <div className="login-options" style={{ marginTop: 12 }}>
-            <Link to="/activate-account" className="link-btn">Activate student account</Link>
-            <Link to="/reset-password" className="link-btn">Have a reset token?</Link>
-          </div>
-        </form>
+      <section className="login-welcome" aria-labelledby="welcome-heading">
+        <h2 id="welcome-heading">Welcome to CampusConnect</h2>
+        <ul>
+          <li>
+            <Megaphone size={20} aria-hidden="true" />
+            <span><strong>Announcements</strong> · Read updates from your college and department.</span>
+          </li>
+          <li>
+            <BookOpen size={20} aria-hidden="true" />
+            <span><strong>Academic records</strong> · Check your class and semester details.</span>
+          </li>
+          <li>
+            <CalendarDays size={20} aria-hidden="true" />
+            <span><strong>Clubs and events</strong> · Explore campus activities and register for events.</span>
+          </li>
+        </ul>
       </section>
 
       {forgot && (

@@ -22,6 +22,83 @@
 .login-options { display: flex; justify-content: space-between; flex-wrap: wrap; gap: 8px; margin: 16px 0 20px; }
 .login-options label { display: flex; align-items: center; gap: 7px; }
 
+.login-sign-in {
+  display: grid;
+  grid-template-columns: clamp(320px, 24vw, 360px) min(30vw, 400px);
+  grid-template-areas: "welcome form";
+  align-items: center;
+  justify-content: end;
+  column-gap: clamp(32px, 10vw - 88px, 80px);
+  min-height: 100dvh;
+  padding: 94px clamp(3%, 30vw - 360px, 8%);
+  color: var(--white);
+  background:
+    linear-gradient(to right, #032d2305, #032d230a 28%, #032d2399 39%, #032d23b8 62%, #032d23de),
+    url('/images/campus-courtyard.webp') 27% center / cover no-repeat var(--green-deep);
+}
+.login-sign-in .login-form { grid-area: form; width: 100%; }
+.login-sign-in .login-form :focus { scroll-margin-block: 16px; }
+.login-sign-in .logo {
+  position: absolute;
+  top: 32px;
+  left: 4%;
+  text-shadow: 0 1px 3px #001e18, 0 0 10px #001e18;
+  filter: drop-shadow(0 1px 5px #001e18b3);
+}
+.login-sign-in .logo img { border: 1px solid #ffffff40; border-radius: 10px; }
+.login-welcome { grid-area: welcome; text-shadow: 0 1px 4px #00261e; }
+.login-welcome h2 { color: inherit; font-size: 32px; line-height: 1.2; }
+.login-welcome ul { display: grid; gap: 18px; list-style: none; padding: 0; margin: 24px 0 0; }
+.login-welcome li { display: flex; gap: 12px; text-wrap: pretty; }
+.login-welcome svg { flex: none; margin-top: 1px; color: #edbe55; }
+.login-welcome strong { font-weight: 600; }
+.login-sign-in h1 { color: var(--white); font-size: 36px; line-height: 1.2; }
+.login-hint { color: #eef5ef; margin: 6px 0 24px; }
+.login-sign-in .field { gap: 6px; margin-top: 16px; }
+.login-sign-in .field label { font-size: 14px; }
+.login-sign-in .field .error { color: #ffd0c5; font-size: 13px; }
+.login-sign-in .input-icon {
+  background: #ffffff17;
+  border-color: #ffffff65;
+  height: 48px;
+  gap: 12px;
+  padding: 0 14px;
+  border-radius: 8px;
+  color: #e4eee9;
+}
+.login-sign-in .input-icon:focus-within {
+  border-color: var(--gold);
+  outline: 2px solid var(--gold);
+  outline-offset: 2px;
+  box-shadow: none;
+}
+.login-sign-in .input-icon input { min-width: 0; font-size: 16px; color: var(--white); background: transparent; }
+.login-sign-in .input-icon button { padding: 8px; margin-right: -8px; color: inherit; }
+.login-sign-in .login-options { margin: 16px 0 22px; font-size: 14px; }
+.login-sign-in .login-options label { cursor: pointer; }
+.login-sign-in .login-options input { width: 16px; height: 16px; margin: 0; accent-color: var(--gold); }
+.login-sign-in .btn-block {
+  min-height: 48px;
+  gap: 10px;
+  border: 0;
+  border-radius: 8px;
+  background: #edbe55;
+  color: var(--green-deep);
+  font-size: 16px;
+  font-weight: 700;
+}
+.login-sign-in .btn-block:hover:not(:disabled) { background: #f6cb6c; }
+.login-links {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  margin-top: 20px;
+}
+.login-sign-in .link-btn { color: var(--white); text-underline-offset: 4px; }
+.login-sign-in .login-options .link-btn { font-size: inherit; }
+.login-sign-in .login-links .link-btn { font-weight: 500; text-decoration: none; }
+.login-sign-in .link-btn:hover { text-decoration: underline; }
+
 .layout { --side: 256px; min-height: 100dvh; }
 .layout.collapsed { --side: 72px; }
 .sidebar { position: fixed; inset: 0 auto 0 0; z-index: 30; display: flex; flex-direction: column; width: var(--side); padding: 16px 12px; background: var(--green); color: var(--white); overflow: hidden auto; }
