@@ -82,7 +82,7 @@ async function signIn(base) {
 }
 
 async function main() {
-  assert.ok(fs.existsSync(path.join(root, 'frontend/dist/index.html')), 'Run npm run build first.')
+  assert.ok(fs.existsSync(path.join(root, 'apps/web/dist/index.html')), 'Run npm run build first.')
   const port = await freePort()
   const env = { ...baseEnv, NODE_ENV: 'production', PORT: String(port) }
   const base = `http://127.0.0.1:${port}`

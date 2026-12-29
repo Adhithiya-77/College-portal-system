@@ -1,5 +1,7 @@
 # CampusConnect implementation report
 
+This report records the layout and checks at the time of the review. For the current workspace paths and Vercel setup, see the [project structure](../README.md#project-structure) and [deployment guide](../README.md#deployment).
+
 Reviewed and verified on 28 December 2026, using Windows, Node 26.15.0 and npm 11.21.3.
 
 ## 1. Overall assessment

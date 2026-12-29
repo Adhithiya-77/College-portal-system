@@ -1,0 +1,17 @@
+apps/api/
+docs/
+scripts/
+.validation/
+.git/
+node_modules/
+**/node_modules/
+**/dist/
+**/.env
+**/.env.*
+**/*.db
+**/*.db-*
+**/*.sqlite*
+**/*.bak
+**/backups/
+**/uploads/
+**/*.log

@@ -5,7 +5,7 @@ const concurrently = require('concurrently')
 
 function preferredPort() {
   if (process.env.PORT) return Number(process.env.PORT)
-  const envPath = path.resolve(__dirname, '../backend/.env')
+  const envPath = path.resolve(__dirname, '../apps/api/.env')
   if (!fs.existsSync(envPath)) return 5000
   const portLine = fs.readFileSync(envPath, 'utf8').split(/\r?\n/).find((line) => /^\s*PORT\s*=/.test(line))
   const configuredPort = portLine?.split('=').slice(1).join('=').trim().replace(/^['"]|['"]$/g, '')
@@ -51,9 +51,9 @@ async function startDevelopment() {
   const npmCommand = process.platform === 'win32' ? 'npm.cmd' : 'npm'
   const run = concurrently(
     [
-      { command: `${npmCommand} run dev --workspace=backend`, name: 'backend', env: backendEnv },
+      { command: `${npmCommand} run dev --workspace=campusconnect-backend`, name: 'backend', env: backendEnv },
       {
-        command: `${npmCommand} run dev --workspace=frontend -- --host 127.0.0.1 --port ${frontendPort} --strictPort`,
+        command: `${npmCommand} run dev --workspace=campusconnect-frontend -- --host 127.0.0.1 --port ${frontendPort} --strictPort`,
         name: 'frontend',
         env: frontendEnv,
       },

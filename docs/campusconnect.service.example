@@ -10,6 +10,7 @@ User=campusconnect
 Group=campusconnect
 WorkingDirectory=/opt/campusconnect
 EnvironmentFile=/etc/campusconnect/backend.env
+Environment=SERVE_FRONTEND=false
 ExecStart=/usr/bin/node /opt/campusconnect/scripts/start.js
 Restart=on-failure
 RestartSec=5
