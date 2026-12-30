@@ -379,7 +379,7 @@ function applySchema(db) {
       BEFORE DELETE ON users WHEN EXISTS (SELECT 1 FROM departments WHERE hod_id = OLD.id)
       BEGIN SELECT RAISE(ABORT, 'Remove the department HOD assignment before deleting this account.'); END;
     `)
-  })()
+  }).immediate()
 }
 
 module.exports = { applySchema, SCHEMA_SQL, LEAVE_TYPES }

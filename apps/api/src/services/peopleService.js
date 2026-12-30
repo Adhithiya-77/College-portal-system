@@ -44,9 +44,8 @@ function assertDepartmentExists(db, departmentId) {
 
 function assignHodToDepartment(db, hodId, newDepartmentId) {
   const now = nowIso()
-  // This helper may also be called from HOD management outside an existing
-  // transaction, so it owns the transaction that updates both sides.
-  const update = db.transaction(() => {
+  // Join the caller’s transaction, or open one for a standalone assignment.
+  const update = () => {
     const target = newDepartmentId ? assertDepartmentExists(db, newDepartmentId) : null
     if (newDepartmentId && !target) throw new AppError(404, 'Department not found.')
     const user = db.prepare('SELECT id, role, department_id, active, account_status FROM users WHERE id = ?').get(hodId)
@@ -73,8 +72,9 @@ function assignHodToDepartment(db, hodId, newDepartmentId) {
 
     db.prepare('UPDATE departments SET hod_id = NULL, updated_at = ? WHERE hod_id = ?').run(now, hodId)
     db.prepare("UPDATE users SET department_id = NULL, updated_at = ? WHERE id = ? AND role = 'hod'").run(now, hodId)
-  })
-  update()
+  }
+  if (db.inTransaction) return update()
+  db.transaction(update).immediate()
 }
 
 async function hashInitialPassword(loginId) {

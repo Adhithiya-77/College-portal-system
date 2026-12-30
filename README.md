@@ -2,7 +2,7 @@
 
 # CampusConnect
 
-<img src="docs/assets/banner.svg" alt="CampusConnect Banner" width="100%" />
+<img src="apps/web/public/images/logo.svg" alt="CampusConnect logo" width="64" />
 
 **A role-based college management and academic communication portal for Students, Teachers, HODs, and Administrators.**
 
@@ -16,7 +16,7 @@
 [![JWT](https://img.shields.io/badge/Auth-JWT%20%2B%20bcrypt-000000?style=for-the-badge&logo=jsonwebtokens&logoColor=white)](https://jwt.io/)
 [![Status](https://img.shields.io/badge/Status-Deployment%20Prepared-1f6f54?style=for-the-badge)](#remaining-development)
 
-<img src="docs/assets/divider.svg" alt="" width="100%" />
+<hr />
 
 </div>
 
@@ -36,7 +36,7 @@
 
 CampusConnect unifies academic administration, department coordination, announcements, club activities, campus events, and user notifications into a single full-stack portal.
 
-The application pairs a **React + Vite** single-page frontend with a **Node.js + Express** REST API backed by **SQLite (`better-sqlite3`)**. All four user roles authenticate through one unified login endpoint, while server-side middleware enforces JWT verification, token revocation, role-based access control (RBAC), and department-level isolation.
+The application pairs a **React + Vite** single-page frontend with a **Node.js + Express** REST API backed by **SQLite (`better-sqlite3`)** locally and **hosted libSQL** on Vercel. All four user roles authenticate through one unified login endpoint, while server-side middleware enforces JWT verification, token revocation, role-based access control (RBAC), and department-level isolation.
 
 ---
 
@@ -140,7 +140,7 @@ On a new installation, sign in with the [configured Admin account](#environment-
 - **JWT + Cookie Sessions:** Issues signed JWTs (`jti` claim) via `Authorization: Bearer` and `httpOnly` `cc_token` cookie; validates `GET /api/auth/me` on app boot.
 - **Token Revocation:** `POST /api/auth/logout` and password changes revoke active `jti` entries in the `revoked_tokens` SQLite table.
 - **Backend Authorization:** `authenticate`, `authorizeRoles`, and `assertDepartmentAccess` middleware enforce role and department boundaries on every protected route.
-- **Input & HTTP Hardening:** `zod` schema validation, parameterized `better-sqlite3` queries, `helmet` headers, `cors` origin restriction, `Cache-Control: no-store`, and `express-rate-limit` on `/api` and `/api/auth/*`.
+- **Input & HTTP Hardening:** `zod` schema validation, parameterized SQL queries, `helmet` headers, `cors` origin restriction, `Cache-Control: no-store`, and `express-rate-limit` on `/api` and `/api/auth/*`.
 
 </details>
 
@@ -286,6 +286,7 @@ Only recorded days count in the separate leave and OD totals. The percentage rem
 
 [![SQLite](https://img.shields.io/badge/SQLite-WAL%20Mode-003B57?style=flat-square&logo=sqlite&logoColor=white)](https://www.sqlite.org/)
 [![better-sqlite3](https://img.shields.io/badge/better--sqlite3-13.2-0F766E?style=flat-square)](https://github.com/WiseLibs/better-sqlite3)
+[![libSQL](https://img.shields.io/badge/libSQL-0.5.29-0F766E?style=flat-square)](https://github.com/tursodatabase/libsql-js)
 
 ### Authentication
 
@@ -304,7 +305,7 @@ Only recorded days count in the separate leave and OD totals. The percentage rem
 
 ## Architecture
 
-The browser sends requests to `/api` on the portal origin. Vite proxies them in development. In production, Vercel serves the React build and forwards API requests to a persistent Express host. A single-host deployment can also serve both the API and `apps/web/dist` from Express. Deep React routes return `index.html`, and the API sends `Cache-Control: no-store`.
+The browser sends requests to `/api` on the portal origin. Vite proxies them in development. On Vercel, the same project serves the React build and runs Express as a function at `/api`. The function connects to a hosted libSQL database. A single-host deployment can also serve both the API and `apps/web/dist` from Express. Deep React routes return `index.html`, and the API sends `Cache-Control: no-store`.
 
 ```mermaid
 flowchart TD
@@ -312,9 +313,9 @@ flowchart TD
     API["REST API (/api)<br/>Bearer JWT & httpOnly Cookie"]
     MW["Express Middleware<br/>Helmet · CORS · Rate Limiter · Zod · Auth & Dept Scope"]
     ROUTES["Express Route Modules<br/>Auth · Students · Teachers · HODs · Departments<br/>Academics · Classes · Attendance · Leave · Admin<br/>Announcements · Clubs · Events · Notifications"]
-    DB["SQLite Database (better-sqlite3)<br/>WAL Mode · Foreign Keys ON · Transactions"]
+    DB["Local SQLite or hosted libSQL<br/>Transactions"]
 
-    UI -->|Vite proxy or Vercel rewrite| API
+    UI -->|Vite proxy or Vercel Function| API
     API --> MW
     MW --> ROUTES
     ROUTES -->|Parameterized SQL| DB
@@ -327,9 +328,9 @@ flowchart TD
 | Follow a request | Open the implementation |
 | --- | --- |
 | 1. Pick a portal | [Student](apps/web/src/pages/student/routes.jsx) · [Teacher](apps/web/src/pages/teacher/routes.jsx) · [HOD](apps/web/src/pages/hod/routes.jsx) · [Admin](apps/web/src/pages/admin/routes.jsx) |
-| 2. Send a request | [Data service](apps/web/src/services/dataService.js) → [Axios client](apps/web/src/services/api.js) → [Vite proxy](apps/web/vite.config.js) or [Vercel rewrites](apps/web/vercel.mjs) |
+| 2. Send a request | [Data service](apps/web/src/services/dataService.js) → [Axios client](apps/web/src/services/api.js) → [Vite proxy](apps/web/vite.config.js) or [Vercel function](api/%5B...path%5D.js) |
 | 3. Check permissions | [Express app](apps/api/src/app.js) → [Authentication](apps/api/src/middleware/auth.js) → [Routes](apps/api/src/routes/) |
-| 4. Read or write records | [Services](apps/api/src/services/) → [SQLite connection](apps/api/src/db/connection.js) · [Schema](apps/api/src/db/schema.js) · [Academic schema](apps/api/src/db/academicSchema.js) |
+| 4. Read or write records | [Services](apps/api/src/services/) → [Database connection](apps/api/src/db/connection.js) · [Schema](apps/api/src/db/schema.js) · [Academic schema](apps/api/src/db/academicSchema.js) |
 
 <details>
 <summary><strong>Click to expand repository directory tree</strong></summary>
@@ -342,10 +343,9 @@ CampusConnect/
 │   │   │   ├── app.js, server.js    # Express setup and HTTP lifecycle
 │   │   │   ├── config/, middleware/ # Environment, authentication, validation
 │   │   │   ├── routes/, services/   # REST endpoints and business rules
-│   │   │   ├── db/, utils/          # SQLite schemas, initialization and backup
+│   │   │   ├── db/, utils/          # SQLite and libSQL connections, schemas and initialization
 │   │   ├── tests/                   # Isolated API, academic, leave and security tests
 │   │   ├── data/                    # Local database, WAL and backups (ignored)
-│   │   ├── uploads/                 # Local upload storage
 │   │   └── .env.example, package.json
 │   └── web/                         # campusconnect-frontend
 │       ├── public/images/           # Campus photos, branding and event artwork
@@ -357,9 +357,11 @@ CampusConnect/
 │       │   ├── context/, services/  # Portal state, Axios and data access
 │       │   └── data/, utils/        # Constants and academic calendar helpers
 │       ├── .env.example, package.json
-│       ├── index.html, vite.config.js
-│       └── vercel.mjs               # Vite build settings and rewrites
-├── docs/                            # README artwork, systemd example and historical report
+│       └── index.html, vite.config.js
+├── api/[...path].js                 # Vercel entry point for Express
+├── vercel.json                      # Build settings and React route rewrites
+├── .env.vercel.example              # Vercel environment template
+├── docs/                            # Historical implementation report
 ├── scripts/                         # Development, production and startup checks
 ├── .gitignore, .vercelignore, .nvmrc
 ├── package.json, package-lock.json  # npm workspaces and shared lockfile
@@ -481,10 +483,12 @@ cp -n apps/web/.env.example apps/web/.env
   - Optional/defaults: `PORT=5000`, `NODE_ENV=development`, `CORS_ORIGIN=http://localhost:5173`, `DB_PATH=./data/campusconnect.db`, `JWT_EXPIRES_IN=8h`, `COOKIE_SECURE=false`, `BCRYPT_ROUNDS=10`.
   - Set your own values for the blank secret and password fields in the template before starting. Generate a secret with `node -e "console.log(require('node:crypto').randomBytes(48).toString('base64url'))"`.
   - `TRUST_PROXY` defaults to no trusted proxy; configure it to match the actual HTTPS proxy topology. `SERVE_FRONTEND` defaults to true in production and false in development.
-  - Admin credentials are never exposed in frontend code or API responses. The API reads `apps/api/.env` and resolves relative database paths from `apps/api`. Process environment variables take precedence.
+  - Admin credentials are never exposed in frontend code or API responses. For local runs, the API reads `apps/api/.env` and resolves relative database paths from `apps/api`. Process environment variables take precedence.
 - **Frontend (`apps/web/.env`):**
   - API requests default to the same-origin `/api` path and use the Vite development proxy.
-  - Optionally set `VITE_BACKEND_URL=http://127.0.0.1:5000` to override the development proxy target. For Vercel, set `API_ORIGIN` in project settings and leave `VITE_API_URL` unset. Vite variables are public build-time settings.
+  - Optionally set `VITE_BACKEND_URL=http://127.0.0.1:5000` to override the development proxy target. Vite variables are public build-time settings.
+- **Vercel (`.env.vercel`):**
+  - Use the [deployment template](.env.vercel.example) to prepare a private file for import in Vercel. Set `LIBSQL_URL`, `LIBSQL_AUTH_TOKEN`, `JWT_SECRET`, `ADMIN_ID` and `ADMIN_PASSWORD`. See [Deployment](#deployment).
 
 **Next** → [Start both services](#running-the-application)
 
@@ -537,9 +541,11 @@ npm start          # Production Express server + built frontend (configure produ
 
 ## Database
 
-CampusConnect uses **SQLite** via `better-sqlite3` (default file: `apps/api/data/campusconnect.db`) with `PRAGMA journal_mode = WAL` and `PRAGMA foreign_keys = ON`.
+Local development uses **SQLite** via `better-sqlite3` (default file: `apps/api/data/campusconnect.db`) with `PRAGMA journal_mode = WAL` and `PRAGMA foreign_keys = ON`.
 
-On backend startup, `apps/api/src/db/init.js` automatically:
+On Vercel, [the database connection](apps/api/src/db/connection.js) uses `LIBSQL_URL` and `LIBSQL_AUTH_TOKEN` to connect to hosted libSQL. The local SQLite file stays on your computer.
+
+On backend startup or the first request to a new Vercel function instance, `apps/api/src/db/init.js` automatically:
 1. Applies the schema and any missing column migrations non-destructively.
 2. Removes expired entries from `revoked_tokens`.
 3. Seeds the initial Administrator account from `ADMIN_ID` / `ADMIN_PASSWORD` if no admin exists.
@@ -734,7 +740,7 @@ Attendance history includes `indicator`. The existing `/attendance/reports/summa
 
 ## Testing
 
-**Workspace verification:** All 60 tests passed across four suites, along with the Vite production build and the startup checks. The tests used isolated SQLite databases. The web-only install and build also succeeded without the API workspace.
+**Workspace verification:** All 60 tests passed across four suites, along with the Vite production build and the startup checks. The tests used isolated SQLite databases. The root build includes both workspaces.
 
 ```bash
 npm test                # Existing workflows and security/migration regressions
@@ -755,7 +761,7 @@ git diff --cached --check
 
 The [startup checker](scripts/verify-startup.js) verified root production startup, SPA routes, static assets, security headers, configured cookie expiry, authentication throttling, login, API health and a restart using the same temporary database. It also verified root development startup, direct/proxied health, login and bootstrap. The shutdown handler exited cleanly after an internally emitted SIGTERM; real Linux service-manager signals were not tested on this Windows host.
 
-Vercel’s route parser matched all 54 account and portal paths and the five tested API paths using an example origin. These checks run locally and require no deployment.
+The Vercel handler passed local checks for health, authentication, portal data and a database write using in-memory libSQL. The hosted database connection still needs verification.
 
 `npm install`, `npm ci` and `npm ls --depth=0` passed. The earlier review included a registry advisory scan. The SQLite source snapshot passed integrity/foreign-key checks, and hashing confirmed source files remained unchanged. See the [historical implementation report](docs/IMPLEMENTATION_REPORT.md) for findings and limitations. No lint script or frontend interaction-test suite is configured.
 
@@ -766,14 +772,14 @@ Vercel’s route parser matched all 54 account and portal paths and the five tes
 ## Remaining Development
 
 ### Implemented
-- Full backend REST API with Express, SQLite (`better-sqlite3`), Zod validation, `bcrypt`, JWT + cookie auth, token revocation, and audit logging.
+- Full backend REST API with Express, local SQLite (`better-sqlite3`), hosted libSQL, Zod validation, `bcrypt`, JWT + cookie auth, token revocation, and audit logging.
 - Role-protected React frontend across Student, Teacher, HOD, and Admin portals connected to the live backend.
 - Automated backend API and security test suite (`npm test`) and Vite production build (`npm run build`).
 
 ### Features Requiring Further Verification
 - **Interactive End-to-End Browser Testing:** Full live browser click-through across all four dashboards, browser back-navigation after logout, and responsive layouts should be verified in a live browser session.
 - **Token Delivery Channel:** Account activation and password reset tokens are currently displayed once in the management modal for manual sharing; email/SMS delivery is not integrated.
-- **Deployment acceptance:** Perform manual role/responsive checks and a restore drill on the selected host. HTTPS proxy and Linux service installation need verification in that environment.
+- **Deployment acceptance:** Perform manual role/responsive checks and a restore drill on the selected host. Verify the hosted database connection and sign-in on the deployed Vercel domain.
 
 <details>
 <summary><strong>Planned Enhancements</strong></summary>
@@ -792,29 +798,28 @@ The following modules are future enhancements and are not implemented:
 
 ## Deployment
 
-### Vercel with a persistent API host
+### Vercel with hosted libSQL
 
-Vercel serves the Vite frontend. Express and SQLite run on one Node host with a persistent local disk. The browser keeps its same-origin `/api` requests, including session cookies and bearer headers. The [Vercel configuration](apps/web/vercel.mjs) forwards the full path to the API host and serves the React entry point for account and role routes.
+The [Vercel configuration](vercel.json) builds the Vite frontend and serves the Express API in the same project. The browser keeps its same-origin `/api` requests, including session cookies and bearer headers. Use a hosted libSQL database for persistent storage.
 
 | Vercel project setting | Value |
 | --- | --- |
 | Project | `campusconnect-adhithiya` |
-| Root Directory | `apps/web` |
-| Include source files outside Root Directory | Enabled for the root npm workspace and lockfile |
+| Root Directory | Repository root (leave the default) |
 | Framework preset | Vite |
 | Node.js | 22.x |
-| Install Command | `npm ci --workspace=campusconnect-frontend --include=dev` |
-| Build Command | `npm run build` |
-| Output Directory | `dist` |
-| Environment variable | `API_ORIGIN` set to the API host's HTTPS origin, e.g. `https://api.example.org` |
+| Install Command | `npm ci --include=dev` |
+| Build Command | `vercel.json` validates the API environment and runs `npm run build` |
+| Output Directory | `apps/web/dist` |
+| Environment variables | Import the private `.env.vercel` file for Production |
 
-1. Prepare a Node host with persistent local storage and HTTPS. Install from the repository root with `npm ci --workspace=campusconnect-backend --omit=dev`. Use the [API template](apps/api/.env.example) and the production settings below. Keep the host's credentials in its private environment.
-2. For an existing portal, use the [backup procedure](#backup-and-recovery) to transfer a verified SQLite snapshot securely. Set `DB_PATH` to the restored file before starting the server. Preserve the existing JWT secret and administrator settings for continuity.
-3. Set `SERVE_FRONTEND=false` and `CORS_ORIGIN=https://campusconnect-adhithiya.vercel.app` or the actual HTTPS portal origin. Start with `npm start` from the repository root. Check the API host's `/api/health` before connecting it to Vercel.
-4. In Vercel, verify the settings above and set `API_ORIGIN` for the intended environment. Use only the origin, with no `/api` suffix. Leave `VITE_API_URL` unset. The configuration rejects missing or invalid origins. Keep database files, passwords and JWT secrets on the API host.
-5. When ready to release, use the repository root with the linked project or connect a reviewed Git branch. The existing project was created from compiled files. Check the [monorepo settings](https://vercel.com/docs/monorepos) before linking. After a future release, verify `/api/health`, `/api/auth/me` (401 when signed out), sign-in, logout, account recovery and a direct dashboard URL on the portal domain.
+1. Create a hosted libSQL database and obtain its URL and token. To keep existing records, use the [backup procedure](#backup-and-recovery) and import the verified SQLite snapshot into the hosted database before the first deployment.
+2. Fill in `LIBSQL_URL` and `LIBSQL_AUTH_TOKEN` in your local `.env.vercel`. For a fresh checkout, copy [the template](.env.vercel.example) and supply a unique `JWT_SECRET` of at least 32 characters, `ADMIN_ID` and `ADMIN_PASSWORD` (12–72 UTF-8 bytes). Existing administrator credentials survive a database import.
+3. In Vercel, select the repository and keep the root directory at its default. The settings above come from `vercel.json`.
+4. Under **Environment Variables**, import `.env.vercel` and click **Deploy**. For a custom portal domain, add its exact HTTPS origin as `CORS_ORIGIN`. Use separate database credentials for previews.
+5. On the portal domain, verify `/api/health` (HTTP 200 with `"status": "ok"`), `/api/auth/me` (401 when signed out), sign-in, logout, account recovery and a direct dashboard URL.
 
-The [CLI exclusions](.vercelignore) omit the API workspace, local data, backups and environment files. Git ignores private files separately. Only the web build output is public. The current static deployment needs a new release after the host and `API_ORIGIN` are ready.
+The [CLI exclusions](.vercelignore) omit local data, backups and environment files. Git ignores private files separately. Only the web build output is public.
 
 ### Single-host alternative
 
@@ -842,15 +847,17 @@ npm start
 | `ADMIN_ID`, `ADMIN_PASSWORD` | Bootstrap identifier and unique password (12+ characters, at most 72 UTF-8 bytes); existing credentials are never reset |
 | `BCRYPT_ROUNDS` | Integer 10–15; benchmark the host before raising the cost |
 | `TRUST_PROXY` | Empty for direct connections; `1` only if every request passes through exactly one trusted proxy |
-| `SERVE_FRONTEND` | `false` for the Vercel API host. Use `true` for a single host with a built frontend. |
+| `SERVE_FRONTEND` | `true` for a single host with a built frontend. |
 
 Keep the database directory writable by the service account, including SQLite WAL/SHM files. Keep environment files private and outside the served frontend. Restrict the internal port to the trusted proxy and ensure it overwrites forwarded headers. Same-origin hosting preserves the existing SameSite cookie behavior.
 
-The [systemd service example](docs/campusconnect.service.example) uses a dedicated user, persistent storage and `Restart=on-failure`. Adapt executable paths and create the service user/storage/environment file on the host before installation. The server handles SIGINT/SIGTERM, drains HTTP connections and closes SQLite, with a ten-second shutdown limit. Use the hosting platform’s equivalent restart policy if systemd is unavailable. Monitor `GET /api/health` (200 when SQLite responds, 503 otherwise) and disk capacity.
+The server handles SIGINT/SIGTERM, drains HTTP connections and closes SQLite, with a ten-second shutdown limit. Use the hosting platform’s restart policy. Monitor `GET /api/health` (200 when SQLite responds, 503 otherwise) and disk capacity.
 
 SQLite 13 ships native prebuilds. The existing npm install-script policy explicitly denies its unnecessary rebuild hook, avoiding an npm native-build detection issue; esbuild and bcrypt retain their approved hooks. Use the supported npm version and the root lockfile. Avoid `--dangerously-allow-all-scripts`, which bypasses that policy.
 
 ### Backup and recovery
+
+Use your database provider’s backup and restore tools for hosted libSQL. The following commands apply to a local SQLite file.
 
 ```bash
 npm run backup --workspace=campusconnect-backend -- /secure/backups/campusconnect-YYYYMMDD-HHMM.db

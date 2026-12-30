@@ -2,7 +2,7 @@ import axios from 'axios'
 
 // Shared Axios instance for the backend API.
 export const api = axios.create({
-  baseURL: import.meta.env.DEV ? '/api' : import.meta.env.VITE_API_URL || '/api',
+  baseURL: '/api',
   timeout: 10000,
   withCredentials: true,
 })

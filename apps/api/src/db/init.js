@@ -23,33 +23,39 @@ async function ensureAdminAccount(db) {
   }
 
   const hash = await bcrypt.hash(env.admin.password, env.bcryptRounds)
-  const now = nowIso()
-  const adminId = 'a1'
+  return db.transaction(() => {
+    // Another function instance may have initialized the database during hashing.
+    const current = db.prepare("SELECT id, name FROM users WHERE role = 'admin' LIMIT 1").get()
+    if (current) return { created: false, admin: current }
 
-  db.prepare(`
-    INSERT INTO users (id, login_id, password_hash, role, name, email, phone, department_id, designation, active, created_at, updated_at)
-    VALUES (?, ?, ?, 'admin', ?, ?, ?, NULL, ?, 1, ?, ?)
-  `).run(
-    adminId,
-    env.admin.adminId,
-    hash,
-    env.admin.name,
-    env.admin.email,
-    env.admin.phone,
-    env.admin.designation,
-    today(),
-    now,
-  )
+    const now = nowIso()
+    const adminId = 'a1'
 
-  recordAudit(db, {
-    actor: { id: adminId, name: env.admin.name, role: 'admin' },
-    action: 'INIT_ADMIN',
-    entityType: 'user',
-    entityId: adminId,
-    summary: `Initial administrator account (${env.admin.adminId}) initialized from environment`,
-  })
+    db.prepare(`
+      INSERT INTO users (id, login_id, password_hash, role, name, email, phone, department_id, designation, active, created_at, updated_at)
+      VALUES (?, ?, ?, 'admin', ?, ?, ?, NULL, ?, 1, ?, ?)
+    `).run(
+      adminId,
+      env.admin.adminId,
+      hash,
+      env.admin.name,
+      env.admin.email,
+      env.admin.phone,
+      env.admin.designation,
+      today(),
+      now,
+    )
 
-  return { created: true, admin: { id: adminId, name: env.admin.name } }
+    recordAudit(db, {
+      actor: { id: adminId, name: env.admin.name, role: 'admin' },
+      action: 'INIT_ADMIN',
+      entityType: 'user',
+      entityId: adminId,
+      summary: `Initial administrator account (${env.admin.adminId}) initialized from environment`,
+    })
+
+    return { created: true, admin: { id: adminId, name: env.admin.name } }
+  }).immediate()
 }
 
 async function initializeDatabase() {

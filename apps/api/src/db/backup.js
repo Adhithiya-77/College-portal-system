@@ -4,6 +4,7 @@ const Database = require('better-sqlite3')
 const env = require('../config/env')
 
 async function backupDatabase(destination) {
+  if (env.databaseUrl) throw new Error('Use the hosted database backup service for LIBSQL_URL.')
   if (!destination) throw new Error('Supply a backup destination: npm run backup --workspace=campusconnect-backend -- /secure/path/backup.db')
   const target = path.resolve(destination)
   if (target === env.dbPath) throw new Error('Backup destination must differ from DB_PATH.')

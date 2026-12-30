@@ -1,0 +1,23 @@
+{
+  "$schema": "https://openapi.vercel.sh/vercel.json",
+  "framework": "vite",
+  "installCommand": "npm ci --include=dev",
+  "buildCommand": "node -e \"require('./apps/api/src/config/env')\" && npm run build",
+  "outputDirectory": "apps/web/dist",
+  "functions": {
+    "api/[...path].js": {
+      "includeFiles": "node_modules/@libsql/linux-x64-gnu/**",
+      "maxDuration": 60
+    }
+  },
+  "rewrites": [
+    {
+      "source": "/(activate-account|reset-password|change-password)",
+      "destination": "/index.html"
+    },
+    {
+      "source": "/(student|teacher|hod|admin)(/.*)?",
+      "destination": "/index.html"
+    }
+  ]
+}

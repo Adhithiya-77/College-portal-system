@@ -1,9 +1,6 @@
-apps/api/
 docs/
-scripts/
 .validation/
 .git/
-node_modules/
 **/node_modules/
 **/dist/
 **/.env
@@ -15,3 +12,5 @@ node_modules/
 **/backups/
 **/uploads/
 **/*.log
+apps/api/data/
+apps/api/tests/

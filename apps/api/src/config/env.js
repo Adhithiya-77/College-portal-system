@@ -2,7 +2,9 @@ const path = require('path')
 const dotenv = require('dotenv')
 const jwt = require('jsonwebtoken')
 
-dotenv.config({ path: path.resolve(__dirname, '../../.env') })
+if (process.env.VERCEL !== '1') {
+  dotenv.config({ path: path.resolve(__dirname, '../../.env') })
+}
 
 const required = (name, fallback) => {
   const value = process.env[name] ?? fallback
@@ -12,19 +14,35 @@ const required = (name, fallback) => {
   return value
 }
 
+const onVercel = process.env.VERCEL === '1'
+const databaseUrl = process.env.NODE_ENV === 'test' ? undefined : process.env.LIBSQL_URL
+const portalHosts = [process.env.VERCEL_URL, process.env.VERCEL_PROJECT_PRODUCTION_URL, process.env.VERCEL_BRANCH_URL].filter(Boolean)
+const defaultOrigin = onVercel && portalHosts.length
+  ? portalHosts.map(host => 'https://' + host).join(',')
+  : 'http://localhost:5173'
+
+if (onVercel || databaseUrl) {
+  if (!URL.canParse(databaseUrl) || !['libsql:', 'https:'].includes(new URL(databaseUrl).protocol)) {
+    throw new Error('Set LIBSQL_URL to the hosted database URL.')
+  }
+  required('LIBSQL_AUTH_TOKEN')
+}
+
 const env = {
-  nodeEnv: process.env.NODE_ENV || 'development',
+  databaseUrl,
+  databaseToken: process.env.LIBSQL_AUTH_TOKEN,
+  nodeEnv: onVercel ? 'production' : process.env.NODE_ENV || 'development',
   port: Number(process.env.PORT || 5000),
-  corsOrigins: (process.env.CORS_ORIGIN || 'http://localhost:5173')
+  corsOrigins: (process.env.CORS_ORIGIN || defaultOrigin)
     .split(',')
     .map((o) => o.trim())
     .filter(Boolean),
   dbPath: path.resolve(__dirname, '../../', process.env.DB_PATH || './data/campusconnect.db'),
   jwtSecret: required('JWT_SECRET'),
   jwtExpiresIn: process.env.JWT_EXPIRES_IN || '8h',
-  cookieSecure: process.env.COOKIE_SECURE === undefined ? process.env.NODE_ENV === 'production' : process.env.COOKIE_SECURE === 'true',
-  trustProxy: process.env.TRUST_PROXY || '',
-  serveFrontend: process.env.SERVE_FRONTEND === 'true' || (process.env.SERVE_FRONTEND === undefined && process.env.NODE_ENV === 'production'),
+  cookieSecure: onVercel || (process.env.COOKIE_SECURE === undefined ? process.env.NODE_ENV === 'production' : process.env.COOKIE_SECURE === 'true'),
+  trustProxy: process.env.TRUST_PROXY || (onVercel ? '1' : ''),
+  serveFrontend: !onVercel && (process.env.SERVE_FRONTEND === 'true' || (process.env.SERVE_FRONTEND === undefined && process.env.NODE_ENV === 'production')),
   bcryptRounds: Number(process.env.BCRYPT_ROUNDS || 10),
   admin: {
     adminId: required('ADMIN_ID'),
@@ -56,7 +74,7 @@ if (env.nodeEnv === 'production') {
     throw new Error('JWT_SECRET must be a unique secret of at least 32 characters in production.')
   }
   if (!env.cookieSecure) throw new Error('COOKIE_SECURE must be true in production; terminate HTTPS at the reverse proxy.')
-  if (!process.env.CORS_ORIGIN || env.corsOrigins.length === 0 || env.corsOrigins.some(origin => !origin.startsWith('https://'))) {
+  if ((!process.env.CORS_ORIGIN && !(onVercel && portalHosts.length)) || env.corsOrigins.length === 0 || env.corsOrigins.some(origin => !origin.startsWith('https://'))) {
     throw new Error('CORS_ORIGIN must explicitly list HTTPS origins in production.')
   }
   if (env.admin.password.length < 12 || Buffer.byteLength(env.admin.password, 'utf8') > 72 || /replace|example|change.?me/i.test(env.admin.password)) {
